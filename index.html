@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lift Log</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lift Log">
+<meta name="theme-color" content="#14161a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --floor:#14161a;
+  --rack:#1d2127;
+  --rack-2:#252a32;
+  --edge:#333a44;
+  --chalk:#f2f0ea;
+  --dust:#8b929c;
+  --dust-dim:#5e656f;
+  --pin:#f5d547;
+  --pin-dim:#8a7726;
+  --steel:#7fa8c9;
+  --mono:ui-monospace,"SF Mono","Roboto Mono",Menlo,Consolas,monospace;
+  --ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--floor);color:var(--chalk);font-family:var(--ui);
+  font-size:16px;line-height:1.4;
+  padding-bottom:calc(72px + env(safe-area-inset-bottom));
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select{font-family:inherit;font-size:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer}
+:focus-visible{outline:2px solid var(--pin);outline-offset:2px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dust);font-weight:600}
+
+/* ---------- header ---------- */
+header{
+  position:sticky;top:0;z-index:30;background:var(--floor);
+  border-bottom:1px solid var(--edge);padding:14px 16px 0;
+  padding-top:calc(14px + env(safe-area-inset-top));
+}
+.hrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.today{font-family:var(--mono);font-size:12px;color:var(--dust);letter-spacing:.06em}
+.gear{font-size:20px;line-height:1;color:var(--dust);padding:4px 6px;margin:-4px -6px}
+.split{display:flex;gap:0;margin:12px -16px 0;border-top:1px solid var(--edge)}
+.split button{
+  flex:1;padding:13px 4px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+  font-weight:700;color:var(--dust-dim);border-bottom:2px solid transparent;
+}
+.split button[aria-selected="true"]{color:var(--chalk);border-bottom-color:var(--pin)}
+
+.lastline{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:0 -16px;
+  padding:9px 16px;background:var(--rack);border-top:1px solid var(--edge);
+  font-family:var(--mono);font-size:11.5px;color:var(--dust)}
+.lastline b{color:var(--chalk);font-weight:600}
+.lastline .sep{color:var(--dust-dim)}
+.tag{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+  padding:3px 6px;border-radius:2px;background:var(--rack-2);color:var(--dust)}
+.tag.on{background:var(--pin);color:var(--floor)}
+
+/* ---------- exercise rows ---------- */
+main{padding:0 0 24px}
+.row{border-bottom:1px solid var(--edge);position:relative}
+.rowbtn{display:flex;width:100%;text-align:left;align-items:center;gap:12px;padding:14px 16px;min-height:64px}
+.idx{font-family:var(--mono);font-size:11px;color:var(--dust-dim);width:20px;flex:none}
+.rowmid{flex:1;min-width:0}
+.rowname{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.rowsub{font-family:var(--mono);font-size:11.5px;color:var(--dust);margin-top:3px}
+.rowsub b{color:var(--chalk);font-weight:600}
+.done{color:var(--pin)}
+.pin{
+  flex:none;font-size:9px;font-weight:800;letter-spacing:.1em;color:var(--floor);
+  background:var(--pin);padding:3px 6px;border-radius:2px;
+}
+.check{flex:none;color:var(--pin);font-family:var(--mono);font-size:14px}
+
+/* ---------- the slip (expanded entry) ---------- */
+.slip{background:var(--chalk);color:#16181c;padding:16px 16px 18px;
+  box-shadow:inset 0 1px 0 rgba(0,0,0,.3)}
+.slip .lbl{color:#6a707a}
+.steppers{display:flex;gap:10px;margin-top:4px}
+.stepper{flex:1;background:#fff;border:1px solid #d8d5cd;border-radius:4px;overflow:hidden}
+.stepper .lbl{display:block;text-align:center;padding:7px 0 2px}
+.sctl{display:flex;align-items:stretch}
+.sctl button{flex:none;width:44px;font-size:24px;font-weight:300;color:#16181c;background:#eceae3}
+.sctl button:active{background:#ddd9d0}
+.sctl input{
+  flex:1;min-width:0;width:100%;border:0;background:transparent;text-align:center;
+  font-family:var(--mono);font-size:26px;font-weight:700;padding:6px 0 10px;
+  font-variant-numeric:tabular-nums;
+}
+.sctl input:focus{outline:none;background:#fffbe8}
+.rirbar{display:flex;gap:6px;margin-top:12px}
+.rirbar button{
+  flex:1;padding:11px 0;border:1px solid #d8d5cd;background:#fff;border-radius:4px;
+  font-family:var(--mono);font-size:14px;font-weight:700;
+}
+.rirbar button[aria-pressed="true"]{background:#16181c;color:var(--chalk);border-color:#16181c}
+.notein{
+  width:100%;margin-top:12px;padding:11px 12px;border:1px solid #d8d5cd;border-radius:4px;
+  background:#fff;font-size:14px;color:#16181c;
+}
+.notein:focus{outline:none;border-color:#16181c}
+.slipact{display:flex;gap:8px;margin-top:14px}
+.logbtn{
+  flex:1;background:#16181c;color:var(--chalk);padding:15px;border-radius:4px;
+  font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+}
+.logbtn:active{background:#2c3037}
+.ghost{
+  padding:15px 18px;border-radius:4px;border:1px solid #c9c5bb;color:#6a707a;
+  font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+}
+.hint{margin-top:12px;font-size:12.5px;color:#5c6169;display:flex;gap:8px;align-items:flex-start}
+.hint .dot{width:8px;height:8px;border-radius:50%;background:var(--pin);flex:none;margin-top:5px;
+  box-shadow:0 0 0 3px rgba(245,213,71,.25)}
+.recent{margin-top:14px;border-top:1px solid #ddd9d0;padding-top:8px}
+.rrow{display:grid;grid-template-columns:46px 1fr 30px 48px;gap:8px;align-items:baseline;
+  font-family:var(--mono);font-size:13px;padding:5px 0}
+.rrow+.rrow{border-top:1px solid #eae7df}
+.rhead{padding-bottom:2px}
+.rhead .lbl{color:#9aa0a8;font-size:9px}
+.rd{color:#8a9099}
+.rw{font-weight:600}
+.rr,.re{text-align:right}
+.rr{color:#8a9099}
+.re{font-weight:700}
+.prtag{background:var(--pin);color:#16181c;font-size:9px;font-weight:800;letter-spacing:.1em;
+  padding:2px 5px;border-radius:2px;margin-left:6px;vertical-align:2px}
+
+/* ---------- summary ---------- */
+.summary{display:flex;border-bottom:1px solid var(--edge);background:var(--rack)}
+.summary div{flex:1;padding:12px 14px;border-right:1px solid var(--edge)}
+.summary div:last-child{border-right:0}
+.summary .big{font-family:var(--mono);font-size:19px;font-weight:700;margin-top:3px}
+
+/* ---------- panels ---------- */
+.pad{padding:16px}
+.card{background:var(--rack);border:1px solid var(--edge);border-radius:6px;padding:14px;margin-bottom:12px}
+select,.txtin{
+  width:100%;padding:13px;border-radius:4px;border:1px solid var(--edge);
+  background:var(--rack-2);color:var(--chalk);appearance:none;
+}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--dust) 50%),linear-gradient(135deg,var(--dust) 50%,transparent 50%);
+  background-position:calc(100% - 18px) 55%,calc(100% - 13px) 55%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.stats{display:flex;gap:10px;margin-bottom:12px}
+.stat{flex:1;background:var(--rack);border:1px solid var(--edge);border-radius:6px;padding:11px 12px}
+.stat .big{font-family:var(--mono);font-size:20px;font-weight:700;margin-top:4px}
+.stat .sm{font-family:var(--mono);font-size:11px;color:var(--dust);margin-top:2px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+.empty{color:var(--dust);font-size:14px;text-align:center;padding:36px 20px;line-height:1.6}
+.hist{border-top:1px solid var(--edge);padding:11px 2px;display:flex;justify-content:space-between;gap:10px;
+  font-family:var(--mono);font-size:12.5px}
+.hist .d{color:var(--dust)}
+.hist .n{color:var(--dust);font-style:italic;font-family:var(--ui);font-size:12px}
+
+/* ---------- settings ---------- */
+.exblock{padding:9px 0;border-bottom:1px solid var(--edge)}
+.exhead{display:flex;align-items:center;gap:6px}
+.exhead input[type=text]{flex:1;min-width:0;background:transparent;border:0;color:var(--chalk);padding:6px 0;font-size:14px}
+.exhead input[type=text]:focus{outline:none;border-bottom:1px solid var(--pin)}
+.exfields{display:flex;gap:8px;padding:6px 0 2px 44px}
+.exfields label{display:flex;align-items:center;gap:5px}
+.mini{width:44px;flex:none;background:var(--rack-2);border:1px solid var(--edge);border-radius:3px;
+  padding:6px 4px;text-align:center;font-family:var(--mono);font-size:12px}
+.iconbtn{color:var(--dust);padding:8px 6px;font-family:var(--mono);font-size:14px;flex:none}
+.addbtn{width:100%;margin-top:12px;padding:13px;border:1px dashed var(--edge);border-radius:4px;
+  color:var(--dust);font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.wide{width:100%;padding:14px;border-radius:4px;background:var(--rack-2);border:1px solid var(--edge);
+  color:var(--chalk);font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-top:8px}
+.danger{color:#e8846b;border-color:#5a3129}
+textarea.txtin{min-height:110px;font-family:var(--mono);font-size:12px;resize:vertical}
+
+/* ---------- rest timer ---------- */
+#restBar{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom));z-index:35;
+  display:none;align-items:center;gap:10px;padding:8px 16px;
+  background:var(--rack-2);border-top:1px solid var(--edge)}
+#restBar .lbl{flex:none}
+#restBar .t{font-family:var(--mono);font-size:21px;font-weight:700;color:var(--chalk);
+  font-variant-numeric:tabular-nums;min-width:64px}
+#restBar .rsub{font-family:var(--mono);font-size:11px;color:var(--dust-dim);flex:1}
+#restBar.ready .t{color:var(--pin)}
+#restBar.ready .rsub{color:var(--pin);font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+#restBar .rbtn{flex:none;font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;
+  color:var(--dust);border:1px solid var(--edge);border-radius:3px;padding:8px 12px}
+body.hasrest{padding-bottom:calc(122px + env(safe-area-inset-bottom))}
+
+/* ---------- nav ---------- */
+nav{
+  position:fixed;bottom:0;left:0;right:0;z-index:40;display:flex;
+  background:var(--rack);border-top:1px solid var(--edge);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+nav button{flex:1;padding:15px 4px 14px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+  font-weight:700;color:var(--dust-dim)}
+nav button[aria-selected="true"]{color:var(--pin)}
+nav .ic{display:block;font-size:17px;margin-bottom:4px;font-family:var(--mono)}
+
+#toast{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));
+  background:var(--chalk);color:#16181c;padding:11px 18px;border-radius:4px;font-size:13px;font-weight:600;
+  z-index:60;opacity:0;pointer-events:none;transition:opacity .18s;max-width:88%;text-align:center
+}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hrow">
+    <div class="today num" id="todayLine">—</div>
+    <button class="gear" id="gearBtn" aria-label="Settings">⚙</button>
+  </div>
+  <div class="split" id="splitTabs">
+    <button data-split="upper" aria-selected="true">Upper</button>
+    <button data-split="lower" aria-selected="false">Lower</button>
+  </div>
+  <div class="lastline" id="lastLine"></div>
+</header>
+
+<main id="view"></main>
+
+<div id="restBar"></div>
+
+<nav id="nav">
+  <button data-tab="log" aria-selected="true"><span class="ic">▤</span>Log</button>
+  <button data-tab="progress" aria-selected="false"><span class="ic">◺</span>Progress</button>
+  <button data-tab="body" aria-selected="false"><span class="ic">◐</span>Body</button>
+</nav>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const KEY = "liftlog:v7";
+
+const SEED = {
+  settings:{ unit:"lb" },
+  templates:{
+    upper:[
+      {id:"u1", name:"Incline Press", lo:5, hi:8, inc:5, rir:1},
+      {id:"u2", name:"PecDeck", lo:5, hi:8, inc:5, rir:1},
+      {id:"u3", name:"Lat Pulldown", lo:5, hi:8, inc:5, rir:1},
+      {id:"u4", name:"SA Close Grip Pull-down", lo:5, hi:8, inc:5, rir:1},
+      {id:"u5", name:"T-Bar Row", lo:5, hi:8, inc:5, rir:1},
+      {id:"u6", name:"Kelso Shrugs", lo:5, hi:8, inc:5, rir:1},
+      {id:"u7", name:"Machine Shoulder Press", lo:5, hi:8, inc:5, rir:1},
+      {id:"u8", name:"Cable Lat Raise", lo:10, hi:15, inc:5, rir:1},
+      {id:"u9", name:"Machine/DB Lat Raise", lo:10, hi:15, inc:2.5, rir:1},
+      {id:"u10", name:"45° Rear Delt Fly", lo:10, hi:15, inc:5, rir:1},
+      {id:"u11", name:"Toosa Curl", lo:5, hi:8, inc:5, rir:1},
+      {id:"u12", name:"SA Cuffed Reverse Curl", lo:8, hi:12, inc:2.5, rir:1},
+      {id:"u13", name:"Skull Crushers", lo:8, hi:12, inc:5, rir:1},
+      {id:"u14", name:"Overhead Tricep Ext", lo:8, hi:12, inc:2.5, rir:1},
+      {id:"ab1", name:"Weighted Crunch", lo:8, hi:12, inc:5, rir:1, opt:true}
+    ],
+    lower:[
+      {id:"l1", name:"45° Back Extension", lo:8, hi:12, inc:5, rir:1},
+      {id:"l2", name:"Pendulum Squat", lo:5, hi:8, inc:5, rir:1},
+      {id:"l3", name:"Leg Extension", lo:5, hi:8, inc:5, rir:1},
+      {id:"l4", name:"Seated Leg Curl", lo:5, hi:8, inc:5, rir:1},
+      {id:"l5", name:"Machine Hip Thrust", lo:5, hi:8, inc:5, rir:1},
+      {id:"l6", name:"Leg Press Calf — Straight Toes", lo:5, hi:8, inc:5, rir:1},
+      {id:"l7", name:"Seated Calf 90°", lo:15, hi:25, inc:5, rir:1},
+      {id:"l8", name:"Tibialis Raise", lo:15, hi:25, inc:5, rir:1},
+      {id:"l9", name:"Tibialis Raise #2", lo:15, hi:25, inc:5, rir:1},
+      {id:"l10", name:"Hip Adductor", lo:5, hi:8, inc:5, rir:1},
+      {id:"l11", name:"Hip Abductor", lo:5, hi:8, inc:5, rir:1},
+      {id:"ab1", name:"Weighted Crunch", lo:8, hi:12, inc:5, rir:1, opt:true}
+    ]
+  },
+  sets:[
+    {id:"s_u1", date:"2026-08-22", exId:"u1", exName:"Incline Press", split:"upper", weight:75, reps:7, rir:null, note:""},
+    {id:"s_u2", date:"2026-08-22", exId:"u2", exName:"PecDeck", split:"upper", weight:150, reps:7, rir:null, note:""},
+    {id:"s_u3", date:"2026-08-22", exId:"u3", exName:"Lat Pulldown", split:"upper", weight:150, reps:8, rir:null, note:""},
+    {id:"s_u4", date:"2026-08-22", exId:"u4", exName:"SA Close Grip Pull-down", split:"upper", weight:100, reps:6, rir:null, note:""},
+    {id:"s_u5", date:"2026-08-22", exId:"u5", exName:"T-Bar Row", split:"upper", weight:60, reps:8, rir:null, note:""},
+    {id:"s_u6", date:"2026-08-22", exId:"u6", exName:"Kelso Shrugs", split:"upper", weight:65, reps:8, rir:null, note:""},
+    {id:"s_u7", date:"2026-08-22", exId:"u7", exName:"Machine Shoulder Press", split:"upper", weight:70, reps:8, rir:null, note:""},
+    {id:"s_u8", date:"2026-08-22", exId:"u8", exName:"Cable Lat Raise", split:"upper", weight:19, reps:6, rir:null, note:""},
+    {id:"s_u9", date:"2026-08-22", exId:"u9", exName:"Machine/DB Lat Raise", split:"upper", weight:17.5, reps:10, rir:null, note:""},
+    {id:"s_u10", date:"2026-08-22", exId:"u10", exName:"45° Rear Delt Fly", split:"upper", weight:35.5, reps:7, rir:null, note:""},
+    {id:"s_u11", date:"2026-08-22", exId:"u11", exName:"Toosa Curl", split:"upper", weight:30, reps:7, rir:null, note:""},
+    {id:"s_u12", date:"2026-08-22", exId:"u12", exName:"SA Cuffed Reverse Curl", split:"upper", weight:42.5, reps:7, rir:null, note:""},
+    {id:"s_u13", date:"2026-08-22", exId:"u13", exName:"Skull Crushers", split:"upper", weight:80, reps:8, rir:null, note:""},
+    {id:"s_u14", date:"2026-08-22", exId:"u14", exName:"Overhead Tricep Ext", split:"upper", weight:27.5, reps:12, rir:null, note:""},
+    {id:"s_l1", date:"2026-08-23", exId:"l1", exName:"45° Back Extension", split:"lower", weight:175, reps:6, rir:null, note:""},
+    {id:"s_l2", date:"2026-08-23", exId:"l2", exName:"Pendulum Squat", split:"lower", weight:65, reps:5, rir:null, note:""},
+    {id:"s_l3", date:"2026-08-23", exId:"l3", exName:"Leg Extension", split:"lower", weight:220, reps:6, rir:null, note:""},
+    {id:"s_l4", date:"2026-08-23", exId:"l4", exName:"Seated Leg Curl", split:"lower", weight:135, reps:6, rir:null, note:""},
+    {id:"s_l5", date:"2026-08-23", exId:"l5", exName:"Machine Hip Thrust", split:"lower", weight:310, reps:6, rir:null, note:""},
+    {id:"s_l6", date:"2026-08-23", exId:"l6", exName:"Leg Press Calf — Straight Toes", split:"lower", weight:350, reps:6, rir:null, note:""},
+    {id:"s_l7", date:"2026-08-23", exId:"l7", exName:"Seated Calf 90°", split:"lower", weight:70, reps:8, rir:null, note:""},
+    {id:"s_l8", date:"2026-08-23", exId:"l8", exName:"Tibialis Raise", split:"lower", weight:60, reps:11, rir:null, note:""},
+    {id:"s_l9", date:"2026-08-23", exId:"l9", exName:"Tibialis Raise #2", split:"lower", weight:60, reps:9, rir:null, note:""},
+    {id:"s_l10", date:"2026-08-23", exId:"l10", exName:"Hip Adductor", split:"lower", weight:207.5, reps:9, rir:null, note:""},
+    {id:"s_l11", date:"2026-08-23", exId:"l11", exName:"Hip Abductor", split:"lower", weight:175, reps:7, rir:null, note:""}
+  ],
+  weights:[]
+};
+
+let DB = null;
+let tab = "log";
+let split = "upper";
+let openEx = null;
+let draft = {};
+let progressEx = null;
+
+/* ---------------- storage ---------------- */
+let STORE_MODE = "unknown";
+function hasHost(){ return !!(window.storage && window.storage.get && window.storage.set); }
+function hasLocal(){
+  try{ const k="__t"; window.localStorage.setItem(k,"1"); window.localStorage.removeItem(k); return true; }
+  catch(e){ return false; }
+}
+const store = {
+  async get(k){
+    if(hasHost()){ STORE_MODE="account"; const r = await window.storage.get(k); return r.value; }
+    if(hasLocal()){ STORE_MODE="device"; const v = window.localStorage.getItem(k);
+      if(v===null) throw new Error("empty"); return v; }
+    STORE_MODE="none"; throw new Error("no storage");
+  },
+  async set(k,v){
+    if(hasHost()){ STORE_MODE="account"; return window.storage.set(k,v); }
+    if(hasLocal()){ STORE_MODE="device"; window.localStorage.setItem(k,v); return true; }
+    STORE_MODE="none"; throw new Error("no storage");
+  }
+};
+async function load(){
+  try{
+    DB = JSON.parse(await store.get(KEY));
+  }catch(e){
+    if(hasHost()) STORE_MODE="account"; else if(hasLocal()) STORE_MODE="device"; else STORE_MODE="none";
+    DB = JSON.parse(JSON.stringify(SEED));
+  }
+  DB.settings = DB.settings || {unit:"lb"};
+  DB.templates = DB.templates || JSON.parse(JSON.stringify(SEED.templates));
+  DB.sets = DB.sets || [];
+  ["upper","lower"].forEach(k=>(DB.templates[k]||[]).forEach(e=>{ if(e.rir===undefined) e.rir=2; if(e.inc===undefined) e.inc=5; }));
+  DB.weights = DB.weights || [];
+}
+let saveTimer=null;
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async ()=>{
+    try{ await window.storage.set(KEY, JSON.stringify(DB)); }
+    catch(e){ toast("Couldn't save — try again in a moment"); }
+  }, 120);
+}
+
+/* ---------------- helpers ---------------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function today(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function fmtDate(iso){ const [y,m,d]=iso.split("-"); return m+"/"+d; }
+function longDate(){ return new Date().toLocaleDateString(undefined,{weekday:"long", month:"short", day:"numeric"}).toUpperCase(); }
+function e1rm(w,r,rir){ const eff=r+(hasRir(rir)?rir:0); return w*(1+eff/30); }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),1900); }
+function setsFor(exId){ return DB.sets.filter(s=>s.exId===exId).sort((a,b)=>a.date<b.date?-1:1); }
+function lastSet(exId){ const h=setsFor(exId); return h.length?h[h.length-1]:null; }
+function loggedToday(exId){ return DB.sets.find(s=>s.exId===exId && s.date===today()) || null; }
+function hasRir(v){ return v!==null && v!==undefined && v!=="" ; }
+function rirTxt(v){ return hasRir(v) ? v : "\u2014"; }
+function tgtRir(ex){ return (ex.rir===undefined||ex.rir===null) ? 2 : ex.rir; }
+function isBW(ex){ return +ex.inc === 0; }
+function readyToProgress(ex){ const l=lastSet(ex.id); return !!(l && !isBW(ex) && hasRir(l.rir) && l.reps>=ex.hi && l.rir<=tgtRir(ex)); }
+function bestE1RM(exId){ const h=setsFor(exId); return h.length? Math.max(...h.map(s=>e1rm(s.weight,s.reps,s.rir))) : 0; }
+function sessions(){
+  const m={};
+  DB.sets.forEach(x=>{ const k=x.date+"|"+x.split;
+    if(!m[k]) m[k]={date:x.date, split:x.split, sets:[]};
+    m[k].sets.push(x); });
+  return Object.values(m).sort((a,b)=>a.date<b.date?1:-1);
+}
+function daysAgo(iso){
+  const [y,m,d]=iso.split("-").map(Number);
+  const then=new Date(y,m-1,d), now=new Date();
+  return Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-then)/86400000);
+}
+function agoText(n){ return n===0?"today":n===1?"yesterday":n+" days ago"; }
+function dayName(iso){ const [y,m,d]=iso.split("-").map(Number);
+  return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:"short"}); }
+function pickSplit(){
+  const a=sessions();
+  if(!a.length) return "upper";
+  if(a[0].date===today()) return a[0].split;
+  return a[0].split==="upper" ? "lower" : "upper";
+}
+function tpl(){ return DB.templates[split]; }
+function allExercises(){ return [...DB.templates.upper.map(e=>({...e,split:"upper"})), ...DB.templates.lower.map(e=>({...e,split:"lower"}))]; }
+
+/* ---------------- rest timer ---------------- */
+const REST_MAX = 2*60*60*1000;   // past 2h it is a new session, not a rest
+function fmtDur(ms){
+  const t = Math.max(0, Math.floor(ms/1000));
+  return Math.floor(t/60) + ":" + String(t%60).padStart(2,"0");
+}
+function restTarget(){ return (DB && DB.settings.restTarget || 150) * 1000; }
+function restVisible(){
+  return tab==="log" && DB && DB.settings.restTs && (Date.now()-DB.settings.restTs) < REST_MAX;
+}
+function renderRest(){
+  const el = $("#restBar");
+  const on = restVisible();
+  document.body.classList.toggle("hasrest", !!on);
+  el.style.display = on ? "flex" : "none";
+  if(!on) return;
+  el.innerHTML = `<span class="lbl">since last set</span>
+    <span class="t" id="restT">0:00</span>
+    <span class="rsub" id="restS"></span>
+    <button class="rbtn" data-restreset="1">Restart</button>`;
+  tickRest();
+}
+function tickRest(){
+  if(!restVisible()){ if(document.body.classList.contains("hasrest")) renderRest(); return; }
+  const el = $("#restBar"), t = $("#restT"), sub = $("#restS");
+  if(!el || !t) return;
+  const ms = Date.now() - DB.settings.restTs, tgt = restTarget();
+  t.textContent = fmtDur(ms);
+  if(sub) sub.textContent = ms>=tgt ? "ready" : "target " + fmtDur(tgt);
+  el.classList.toggle("ready", ms>=tgt);
+}
+setInterval(tickRest, 1000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) tickRest(); });
+
+/* ---------------- render root ---------------- */
+function render(){
+  $("#todayLine").textContent = longDate();
+  document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===tab));
+  document.querySelectorAll("#splitTabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.split===split));
+  $("#splitTabs").style.display = (tab==="log") ? "flex" : "none";
+  $("#lastLine").style.display = (tab==="log") ? "flex" : "none";
+  $("#lastLine").innerHTML = lastLineHTML();
+  const v = $("#view");
+  if(tab==="log") v.innerHTML = viewLog();
+  else if(tab==="progress") v.innerHTML = viewProgress();
+  else if(tab==="body") v.innerHTML = viewBody();
+  else if(tab==="settings") v.innerHTML = viewSettings();
+  renderRest();
+  const focusEl = v.querySelector("[data-autofocus]");
+  if(focusEl) focusEl.focus({preventScroll:true});
+}
+
+function lastLineHTML(){
+  const a = sessions();
+  const t = a.find(x=>x.date===today());
+  const prev = a.find(x=>x.date!==today());
+  const total = DB.templates[split].filter(e=>!e.opt).length;
+  let out = "";
+  if(t){
+    out += `<span class="tag on">${t.split}</span><span>today \u00b7 <b>${t.sets.length}</b> of ${DB.templates[t.split].filter(e=>!e.opt).length} logged</span>`;
+  }else{
+    out += `<span class="tag on">${split}</span><span>up next \u00b7 ${total} slots</span>`;
+  }
+  if(prev){
+    out += `<span class="sep">\u2502</span><span>last was <b>${prev.split}</b>, ${dayName(prev.date)} ${fmtDate(prev.date)} (${agoText(daysAgo(prev.date))})</span>`;
+  }else if(!t){
+    out += `<span class="sep">\u2502</span><span>no sessions logged yet</span>`;
+  }
+  return out;
+}
+
+/* ---------------- LOG ---------------- */
+function viewLog(){
+  const list = tpl();
+  const core = list.filter(e=>!e.opt);
+  const done = core.filter(e=>loggedToday(e.id));
+  const vol = list.filter(e=>loggedToday(e.id)).reduce((a,e)=>{const s=loggedToday(e.id); return a+s.weight*s.reps;},0);
+  let h = `<div class="summary">
+    <div><div class="lbl">Sets done</div><div class="big">${done.length}<span style="color:var(--dust-dim)">/${core.length}</span></div></div>
+    <div><div class="lbl">Volume</div><div class="big">${vol.toLocaleString()}<span style="font-size:12px;color:var(--dust-dim)"> lb</span></div></div>
+    <div><div class="lbl">Ready</div><div class="big" style="color:var(--pin)">${list.filter(readyToProgress).length}</div></div>
+  </div>`;
+
+  list.forEach((ex,i)=>{
+    const lg = loggedToday(ex.id);
+    const last = lastSet(ex.id);
+    const ready = readyToProgress(ex);
+    h += `<div class="row">`;
+    if(openEx===ex.id){
+      h += slip(ex, lg, last, ready);
+    }else{
+      let sub;
+      const bw = isBW(ex);
+      if(lg) sub = `<span class="done">${bw?"":lg.weight+" × "}${lg.reps}${bw?" reps":""} @ ${lg.rir} RIR</span>`;
+      else if(last) sub = `last <b>${bw?"":last.weight+" × "}${last.reps}</b> @${last.rir} · ${fmtDate(last.date)}`;
+      else sub = `<span style="color:var(--dust-dim)">no history · target ${ex.lo}–${ex.hi}</span>`;
+      h += `<button class="rowbtn" data-open="${ex.id}">
+        <span class="idx">${String(i+1).padStart(2,"0")}</span>
+        <span class="rowmid">
+          <span class="rowname">${esc(ex.name)}</span>
+          <div class="rowsub">${sub}</div>
+        </span>
+        ${lg ? `<span class="check">✓</span>` : (ready ? `<span class="pin">+${ex.inc}</span>` : "")}
+      </button>`;
+    }
+    h += `</div>`;
+  });
+  return h;
+}
+
+function recentStrip(ex){
+  const h = setsFor(ex.id).slice(-5).reverse();
+  if(!h.length) return "";
+  const bw = isBW(ex);
+  return `<div class="recent">
+    <div class="rrow rhead"><span class="lbl">date</span><span class="lbl">${bw?"reps":"weight \u00d7 reps"}</span><span class="lbl" style="text-align:right">rir</span><span class="lbl" style="text-align:right">e1rm</span></div>
+    ${h.map(x=>`<div class="rrow">
+      <span class="rd">${fmtDate(x.date)}</span>
+      <span class="rw">${bw?"":x.weight+" \u00d7 "}${x.reps}</span>
+      <span class="rr">${rirTxt(x.rir)}</span>
+      <span class="re">${bw?"\u2014":Math.round(e1rm(x.weight,x.reps,x.rir))}</span>
+    </div>`).join("")}
+  </div>`;
+}
+
+function slip(ex, lg, last, ready){
+  if(!draft.exId || draft.exId!==ex.id){
+    let w = lg ? lg.weight : (last ? (ready ? last.weight+ex.inc : last.weight) : 0);
+    let r = lg ? lg.reps : (last ? (ready ? ex.lo : last.reps) : ex.lo);
+    draft = {exId:ex.id, weight:w, reps:r, rir: lg?lg.rir:2, note: lg?lg.note:""};
+  }
+  const pr = bestE1RM(ex.id);
+  const cur = e1rm(draft.weight, draft.reps, draft.rir);
+  const isPR = draft.weight>0 && cur>pr+0.01;
+
+  let hint = "";
+  if(ready && !lg) hint = `<div class="hint"><span class="dot"></span><span>Last time you hit ${last.reps} at ${last.rir} RIR — top of range. Weight is pre-bumped to <b>${last.weight+ex.inc}</b>, drop back to ${ex.lo} reps.</span></div>`;
+  else if(last && !lg) hint = `<div class="hint" style="color:#7c828b"><span>Target ${ex.lo}–${ex.hi} reps @ ${tgtRir(ex)} RIR. Last: ${isBW(ex)?"":last.weight+" × "}${last.reps} @${last.rir} on ${fmtDate(last.date)}.</span></div>`;
+
+  return `<div class="slip">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
+      <div style="font-size:16px;font-weight:700;letter-spacing:-.01em">${esc(ex.name)}${isPR?`<span class="prtag">PR</span>`:""}</div>
+      <button class="iconbtn" style="color:#8a9099;margin:-8px -6px" data-close="1">✕</button>
+    </div>
+    <div class="steppers">
+      ${isBW(ex)?"":`<div class="stepper">
+        <span class="lbl">Weight</span>
+        <div class="sctl">
+          <button data-step="weight:-1" aria-label="Decrease weight">−</button>
+          <input class="num" inputmode="decimal" data-field="weight" value="${draft.weight}">
+          <button data-step="weight:1" aria-label="Increase weight">+</button>
+        </div>
+      </div>`}
+      <div class="stepper">
+        <span class="lbl">Reps</span>
+        <div class="sctl">
+          <button data-step="reps:-1" aria-label="Decrease reps">−</button>
+          <input class="num" inputmode="numeric" data-field="reps" value="${draft.reps}">
+          <button data-step="reps:1" aria-label="Increase reps">+</button>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:14px"><span class="lbl">Reps in reserve</span></div>
+    <div class="rirbar">
+      ${[0,1,2,3,4].map(n=>`<button data-rir="${n}" aria-pressed="${draft.rir===n}">${n===4?"4+":n}</button>`).join("")}
+    </div>
+    <input class="notein" data-field="note" placeholder="Note (seat 4, left knee, felt heavy…)" value="${esc(draft.note||"")}">
+    ${recentStrip(ex)}
+    ${hint}
+    <div class="slipact">
+      <button class="logbtn" data-save="${ex.id}">${lg?"Update set":"Log set"}</button>
+      ${lg?`<button class="ghost" data-del="${lg.id}">Undo</button>`:""}
+    </div>
+  </div>`;
+}
+
+/* ---------------- PROGRESS ---------------- */
+function viewProgress(){
+  const exs = allExercises();
+  if(!progressEx || !exs.find(e=>e.id===progressEx)) progressEx = exs[0].id;
+  const ex = exs.find(e=>e.id===progressEx);
+  const h = setsFor(progressEx);
+
+  const recentS = sessions().slice(0,6);
+  let out = `<div class="pad">
+    ${recentS.length?`<div class="card">
+      <span class="lbl">Recent sessions</span>
+      ${recentS.map(x=>{
+        const vol = x.sets.reduce((a,b)=>a+b.weight*b.reps,0);
+        return `<div class="hist">
+          <span class="d">${dayName(x.date)} ${fmtDate(x.date)}</span>
+          <span class="tag ${x.split==="upper"?"on":""}" style="flex:none">${x.split}</span>
+          <span style="flex:1;text-align:right;color:var(--dust)">${x.sets.length} sets \u00b7 ${vol.toLocaleString()} lb</span>
+        </div>`;}).join("")}
+    </div>`:""}
+    <span class="lbl">Exercise</span>
+    <select id="exSel" style="margin-top:6px">
+      <optgroup label="Upper">${DB.templates.upper.map(e=>`<option value="${e.id}" ${e.id===progressEx?"selected":""}>${esc(e.name)}</option>`).join("")}</optgroup>
+      <optgroup label="Lower">${DB.templates.lower.map(e=>`<option value="${e.id}" ${e.id===progressEx?"selected":""}>${esc(e.name)}</option>`).join("")}</optgroup>
+    </select>`;
+
+  if(h.length===0){
+    out += `<div class="empty">No sets logged for ${esc(ex.name)} yet.<br>Log one and the chart builds itself.</div></div>`;
+    return out;
+  }
+
+  const best = h.reduce((a,s)=> e1rm(s.weight,s.reps,s.rir) > e1rm(a.weight,a.reps,a.rir) ? s : a);
+  const first = h[0], lastS = h[h.length-1];
+  const delta = lastS.weight - first.weight;
+
+  out += `<div class="stats" style="margin-top:14px">
+      <div class="stat"><div class="lbl">Top set</div><div class="big">${lastS.weight}</div><div class="sm">× ${lastS.reps} @${lastS.rir}</div></div>
+      <div class="stat"><div class="lbl">Best e1RM</div><div class="big">${Math.round(e1rm(best.weight,best.reps,best.rir))}</div><div class="sm">${fmtDate(best.date)}</div></div>
+      <div class="stat"><div class="lbl">Change</div><div class="big" style="color:${delta>=0?"var(--pin)":"var(--dust)"}">${delta>=0?"+":""}${delta}</div><div class="sm">${h.length} sessions</div></div>
+    </div>`;
+
+  out += `<div class="card">
+      <span class="lbl">Estimated 1RM (includes RIR)</span>
+      ${lineChart(h.map(s=>({x:s.date, y:e1rm(s.weight,s.reps,s.rir)})), "var(--pin)")}
+    </div>
+    <div class="card">
+      <span class="lbl">Working weight</span>
+      ${lineChart(h.map(s=>({x:s.date, y:s.weight})), "var(--steel)", true)}
+    </div>`;
+
+  out += `<div class="card"><span class="lbl">History</span>
+    ${h.slice().reverse().slice(0,25).map(s=>`<div class="hist">
+      <span class="d">${fmtDate(s.date)}</span>
+      <span style="flex:1">${s.weight} × ${s.reps} <span style="color:var(--dust)">@${rirTxt(s.rir)}</span></span>
+      ${s.note?`<span class="n">${esc(s.note)}</span>`:""}
+    </div>`).join("")}
+  </div></div>`;
+  return out;
+}
+
+/* ---------------- BODY ---------------- */
+function viewBody(){
+  const w = DB.weights.slice().sort((a,b)=>a.date<b.date?-1:1);
+  const todayW = w.find(x=>x.date===today());
+  let out = `<div class="pad">
+    <div class="card">
+      <span class="lbl">Today's weight</span>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <input class="txtin num" id="bwIn" inputmode="decimal" placeholder="${todayW?todayW.lbs:"158.0"}" value="${todayW?todayW.lbs:""}" style="flex:1;font-size:22px;font-weight:700;text-align:center">
+        <button class="wide" id="bwSave" style="width:auto;margin:0;padding:0 22px;background:var(--pin);color:#16181c;border-color:var(--pin)">Save</button>
+      </div>
+    </div>`;
+
+  if(w.length<1){
+    out += `<div class="empty">Log your weight a few mornings and the trend line shows up here.</div></div>`;
+    return out;
+  }
+  const avg = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+  const last7 = w.slice(-7).map(x=>x.lbs);
+  const prev30 = w.length>=8 ? avg(w.slice(-30,-7).map(x=>x.lbs)) : null;
+  const cur7 = avg(last7);
+
+  out += `<div class="stats">
+      <div class="stat"><div class="lbl">Latest</div><div class="big">${w[w.length-1].lbs}</div><div class="sm">${fmtDate(w[w.length-1].date)}</div></div>
+      <div class="stat"><div class="lbl">7-day avg</div><div class="big">${cur7.toFixed(1)}</div><div class="sm">${last7.length} entries</div></div>
+      <div class="stat"><div class="lbl">Trend</div><div class="big" style="color:${prev30===null?"var(--dust)":(cur7>=prev30?"var(--pin)":"var(--steel)")}">${prev30===null?"—":(cur7-prev30>=0?"+":"")+(cur7-prev30).toFixed(1)}</div><div class="sm">vs prior avg</div></div>
+    </div>
+    <div class="card">
+      <span class="lbl">Bodyweight · dots are entries, line is 7-day average</span>
+      ${lineChart(w.map(x=>({x:x.date,y:x.lbs})), "var(--steel)", true, true)}
+    </div>
+    <div class="card"><span class="lbl">Entries</span>
+      ${w.slice().reverse().slice(0,20).map(x=>`<div class="hist"><span class="d">${fmtDate(x.date)}</span><span>${x.lbs} lb</span><button class="iconbtn" data-delw="${x.date}">✕</button></div>`).join("")}
+    </div></div>`;
+  return out;
+}
+
+/* ---------------- chart ---------------- */
+function lineChart(pts, color, stepped, smooth){
+  if(pts.length===0) return `<div class="empty">No data</div>`;
+  const W=320,H=140,pl=34,pr=8,pt=14,pb=20;
+  const ys = pts.map(p=>p.y);
+  let min=Math.min(...ys), max=Math.max(...ys);
+  if(max-min < 1){ min-=1; max+=1; }
+  const padY=(max-min)*0.12; min-=padY; max+=padY;
+  const X = i => pl + (pts.length===1 ? (W-pl-pr)/2 : i*(W-pl-pr)/(pts.length-1));
+  const Y = v => pt + (max-v)/(max-min)*(H-pt-pb);
+
+  // rolling average line
+  let lineVals = ys;
+  if(smooth){
+    lineVals = ys.map((_,i)=>{ const s=ys.slice(Math.max(0,i-6),i+1); return s.reduce((a,b)=>a+b,0)/s.length; });
+  }
+  const d = lineVals.map((v,i)=>`${i?"L":"M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  const area = `${d} L${X(pts.length-1).toFixed(1)},${H-pb} L${X(0).toFixed(1)},${H-pb} Z`;
+
+  const grid = [0,.5,1].map(f=>{
+    const v = min+(max-min)*f, y=Y(v);
+    return `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W-pr}" y2="${y.toFixed(1)}" stroke="#333a44" stroke-width="1"/>
+            <text x="${pl-6}" y="${(y+3.5).toFixed(1)}" text-anchor="end" fill="#5e656f" font-size="9" font-family="ui-monospace,monospace">${Math.round(v)}</text>`;
+  }).join("");
+
+  const dots = pts.map((p,i)=>`<circle cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${pts.length>40?1.6:2.6}" fill="${color}" opacity="${smooth?0.45:1}"/>`).join("");
+  const labs = [0, pts.length-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=>
+    `<text x="${X(i).toFixed(1)}" y="${H-6}" text-anchor="${i===0?"start":"end"}" fill="#5e656f" font-size="9" font-family="ui-monospace,monospace">${fmtDate(pts[i].x)}</text>`
+  ).join("");
+
+  return `<svg viewBox="0 0 ${W} ${H}" style="margin-top:10px" role="img">
+    <defs><linearGradient id="g${color.replace(/[^a-z]/gi,"")}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${color}" stop-opacity=".22"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/>
+    </linearGradient></defs>
+    ${grid}
+    <path d="${area}" fill="url(#g${color.replace(/[^a-z]/gi,"")})"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${dots}${labs}
+  </svg>`;
+}
+
+/* ---------------- SETTINGS ---------------- */
+function viewSettings(){
+  const t = (k,label) => `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span class="lbl">${label}</span>
+      <span class="lbl" style="color:var(--dust-dim)">step 0 = bodyweight</span>
+    </div>
+    ${DB.templates[k].map((e,i)=>`<div class="exblock">
+      <div class="exhead">
+        <button class="iconbtn" data-mv="${k}:${i}:-1" aria-label="Move up">↑</button>
+        <button class="iconbtn" data-mv="${k}:${i}:1" aria-label="Move down">↓</button>
+        <input type="text" value="${esc(e.name)}" data-ren="${k}:${i}">
+        <button class="iconbtn" data-rm="${k}:${i}" aria-label="Remove">✕</button>
+      </div>
+      <div class="exfields">
+        <label><span class="lbl">min</span><input class="mini num" inputmode="numeric" value="${e.lo}" data-set="${k}:${i}:lo"></label>
+        <label><span class="lbl">max</span><input class="mini num" inputmode="numeric" value="${e.hi}" data-set="${k}:${i}:hi"></label>
+        <label><span class="lbl">step</span><input class="mini num" inputmode="numeric" value="${e.inc}" data-set="${k}:${i}:inc"></label>
+        <label><span class="lbl">rir</span><input class="mini num" inputmode="numeric" value="${tgtRir(e)}" data-set="${k}:${i}:rir"></label>
+      </div>
+    </div>`).join("")}
+    <button class="addbtn" data-add="${k}">+ Add exercise</button>
+  </div>`;
+
+  return `<div class="pad">
+    ${t("upper","Upper day")}
+    ${t("lower","Lower day")}
+    <div class="card">
+      <span class="lbl">Rest timer</span>
+      <p style="font-size:13px;color:var(--dust);margin:8px 0 8px">Counts up from your last logged set. Turns yellow at your target.</p>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input class="mini num" style="width:64px" inputmode="numeric" id="restTgt" value="${Math.round((DB.settings.restTarget||150)/15)*15}">
+        <span style="font-size:13px;color:var(--dust)">seconds (${fmtDur(restTarget())})</span>
+      </div>
+    </div>
+    <div class="card">
+      <span class="lbl">The rule</span>
+      <p style="font-size:13px;color:var(--dust);margin:8px 0 0">Add weight when you hit <b style="color:var(--chalk)">max reps at or below the target RIR</b>. Set target RIR per exercise above — 1 everywhere right now. Slots above 5–8 reps are the ones where a joint, a pad, or your form fails before the muscle does.</p>
+    </div>
+    <div class="card">
+      <span class="lbl">Import from your sheet</span>
+      <p style="font-size:13px;color:var(--dust);margin:8px 0 10px">Paste rows as <span class="num">date, exercise, weight, reps, rir</span> — one per line. Dates as YYYY-MM-DD. Exercise names must match the ones above.</p>
+      <textarea class="txtin" id="importBox" placeholder="2026-08-01, Leg Press, 360, 7, 2"></textarea>
+      <button class="wide" id="importBtn">Import rows</button>
+    </div>
+    <div class="card">
+      <span class="lbl">Your data</span>
+      <p style="font-size:13px;color:var(--dust);margin:8px 0 4px">${DB.sets.length} sets · ${DB.weights.length} weigh-ins</p>
+      <p style="font-size:13px;margin:0 0 4px">Saving to: <b style="color:${STORE_MODE==="none"?"#e8846b":"var(--pin)"}">${STORE_MODE==="account"?"your Claude account":STORE_MODE==="device"?"this device only":"nowhere — storage is blocked"}</b></p>
+      <button class="wide" id="exportBtn">Export everything as CSV</button>
+      <button class="wide danger" id="resetBtn">Erase all data</button>
+    </div>
+  </div>`;
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener("click", e=>{
+  const b = e.target.closest("button");
+  if(!b) return;
+
+  if(b.dataset.tab){ tab=b.dataset.tab; openEx=null; draft={}; render(); window.scrollTo(0,0); return; }
+  if(b.dataset.split){ split=b.dataset.split; openEx=null; draft={}; render(); return; }
+  if(b.id==="gearBtn"){ tab = tab==="settings" ? "log" : "settings"; render(); window.scrollTo(0,0); return; }
+
+  if(b.dataset.open){ openEx = (openEx===b.dataset.open)?null:b.dataset.open; draft={}; render();
+    const el=document.querySelector(".slip"); if(el) el.scrollIntoView({block:"center",behavior:"smooth"}); return; }
+  if(b.dataset.close){ openEx=null; draft={}; render(); return; }
+
+  if(b.dataset.step){
+    const [f,dir] = b.dataset.step.split(":");
+    const ex = tpl().find(x=>x.id===draft.exId);
+    if(f==="weight") draft.weight = Math.max(0, +(draft.weight + (+dir)*ex.inc).toFixed(2));
+    else draft.reps = Math.max(1, draft.reps + (+dir));
+    refreshSlip(); return;
+  }
+  if(b.dataset.rir!==undefined){ draft.rir = +b.dataset.rir; refreshSlip(); return; }
+
+  if(b.dataset.save){
+    const ex = tpl().find(x=>x.id===b.dataset.save);
+    if(!isBW(ex) && (!draft.weight || draft.weight<=0)){ toast("Enter a weight first"); return; }
+    const existing = loggedToday(ex.id);
+    const rec = {id: existing?existing.id:uid(), date: today(), exId: ex.id, exName: ex.name, split,
+                 weight: isBW(ex)?0:+draft.weight, reps:+draft.reps, rir:+draft.rir, note:(draft.note||"").trim()};
+    const wasPR = e1rm(rec.weight,rec.reps,rec.rir) > bestE1RM(ex.id)+0.01;
+    if(existing) DB.sets[DB.sets.findIndex(s=>s.id===existing.id)] = rec; else DB.sets.push(rec);
+    DB.settings.restTs = Date.now();
+    save();
+    const idx = tpl().findIndex(x=>x.id===ex.id);
+    const next = tpl().slice(idx+1).find(x=>!loggedToday(x.id));
+    openEx = next ? next.id : null; draft={};
+    render();
+    toast(wasPR ? `New best on ${ex.name}` : "Logged");
+    if(openEx){ const el=document.querySelector(".slip"); if(el) el.scrollIntoView({block:"center",behavior:"smooth"}); }
+    return;
+  }
+  if(b.dataset.restreset){ DB.settings.restTs = Date.now(); save(); renderRest(); return; }
+  if(b.dataset.del){ DB.sets = DB.sets.filter(s=>s.id!==b.dataset.del); save(); draft={}; render(); toast("Removed"); return; }
+  if(b.dataset.delw){ DB.weights = DB.weights.filter(w=>w.date!==b.dataset.delw); save(); render(); return; }
+
+  if(b.id==="bwSave"){
+    const v = parseFloat($("#bwIn").value);
+    if(!v || v<=0){ toast("Enter a number"); return; }
+    const i = DB.weights.findIndex(w=>w.date===today());
+    if(i>=0) DB.weights[i].lbs = v; else DB.weights.push({date:today(), lbs:v});
+    save(); render(); toast("Weight saved"); return;
+  }
+
+  // settings
+  if(b.dataset.add){ const k=b.dataset.add; DB.templates[k].push({id:uid(),name:"New exercise",lo:5,hi:8,inc:5}); save(); render(); return; }
+  if(b.dataset.rm){ const [k,i]=b.dataset.rm.split(":"); DB.templates[k].splice(+i,1); save(); render(); return; }
+  if(b.dataset.mv){
+    const [k,i,d]=b.dataset.mv.split(":"); const a=DB.templates[k]; const from=+i, to=from+(+d);
+    if(to<0||to>=a.length) return; [a[from],a[to]]=[a[to],a[from]]; save(); render(); return;
+  }
+  if(b.id==="importBtn"){ doImport(); return; }
+  if(b.id==="exportBtn"){ doExport(); return; }
+  if(b.id==="resetBtn"){
+    if(confirm("Erase every logged set and weigh-in? This can't be undone.")){
+      DB = JSON.parse(JSON.stringify(SEED)); save(); tab="log"; render(); toast("Data erased");
+    } return;
+  }
+});
+
+document.addEventListener("input", e=>{
+  const el = e.target;
+  if(el.dataset.field){
+    if(el.dataset.field==="note") draft.note = el.value;
+    else { const n=parseFloat(el.value); if(!isNaN(n)) draft[el.dataset.field]=n; }
+    return;
+  }
+  if(el.id==="restTgt"){ const n=parseInt(el.value,10); if(!isNaN(n)&&n>0){ DB.settings.restTarget=n; save(); tickRest(); } return; }
+  if(el.dataset.ren){ const [k,i]=el.dataset.ren.split(":"); DB.templates[k][+i].name = el.value; save(); return; }
+  if(el.dataset.set){ const [k,i,f]=el.dataset.set.split(":"); const n=parseInt(el.value,10); if(!isNaN(n)) { DB.templates[k][+i][f]=n; save(); } return; }
+});
+
+document.addEventListener("change", e=>{
+  if(e.target.id==="exSel"){ progressEx = e.target.value; render(); }
+});
+
+function refreshSlip(){
+  const row = document.querySelector(".slip");
+  if(!row) return render();
+  const ex = tpl().find(x=>x.id===draft.exId);
+  const active = document.activeElement;
+  const wasNote = active && active.dataset && active.dataset.field==="note";
+  row.parentElement.innerHTML = slip(ex, loggedToday(ex.id), lastSet(ex.id), readyToProgress(ex));
+  if(wasNote){ const n=document.querySelector('[data-field="note"]'); if(n){ n.focus(); n.setSelectionRange(n.value.length,n.value.length); } }
+}
+
+/* ---------------- import / export ---------------- */
+function doImport(){
+  const raw = $("#importBox").value.trim();
+  if(!raw){ toast("Paste some rows first"); return; }
+  const byName = {}; allExercises().forEach(e=>byName[e.name.toLowerCase().trim()]=e);
+  let ok=0, bad=0;
+  raw.split(/\r?\n/).forEach(line=>{
+    if(!line.trim()) return;
+    const p = line.split(",").map(s=>s.trim());
+    if(p.length<4){ bad++; return; }
+    const [date,name,w,r,rir] = p;
+    const ex = byName[(name||"").toLowerCase()];
+    if(!ex || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(+w) || isNaN(+r)){ bad++; return; }
+    DB.sets.push({id:uid(), date, exId:ex.id, exName:ex.name, split:ex.split,
+                  weight:+w, reps:+r, rir: rir!==undefined && !isNaN(+rir) ? +rir : 2, note:""});
+    ok++;
+  });
+  save(); render();
+  toast(`Imported ${ok} set${ok===1?"":"s"}${bad?` · ${bad} skipped`:""}`);
+}
+
+function doExport(){
+  let csv = "date,exercise,split,weight,reps,rir,est_1rm,note\n";
+  DB.sets.slice().sort((a,b)=>a.date<b.date?-1:1).forEach(s=>{
+    csv += `${s.date},"${s.exName}",${s.split},${s.weight},${s.reps},${s.rir},${e1rm(s.weight,s.reps,s.rir).toFixed(1)},"${(s.note||"").replace(/"/g,'""')}"\n`;
+  });
+  csv += "\ndate,bodyweight_lb\n";
+  DB.weights.slice().sort((a,b)=>a.date<b.date?-1:1).forEach(w=>{ csv += `${w.date},${w.lbs}\n`; });
+  const blob = new Blob([csv], {type:"text/csv"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "lift-log-"+today()+".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  toast("CSV downloaded");
+}
+
+/* ---------------- boot ---------------- */
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+(async ()=>{ await load(); split = pickSplit(); render(); })();
+</script>
+</body>
+</html>
