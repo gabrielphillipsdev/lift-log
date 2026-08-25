@@ -237,6 +237,7 @@ nav .ic{display:block;font-size:17px;margin-bottom:4px;font-family:var(--mono)}
   <button data-tab="body" aria-selected="false"><span class="ic">◐</span>Body</button>
 </nav>
 
+<div id="saveBar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:99;background:#7a2e22;color:#ffd9cf;font:600 13px/1.4 -apple-system,system-ui,sans-serif;text-align:center;padding:10px 14px">⚠ Not saving — this session will be lost when you close the app. Go to Settings → Export everything as CSV now.</div>
 <div id="toast"></div>
 
 <script>
@@ -317,29 +318,84 @@ let progressEx = null;
 
 /* ---------------- storage ---------------- */
 let STORE_MODE = "unknown";
+let SAVED_AT = null;
 function hasHost(){ return !!(window.storage && window.storage.get && window.storage.set); }
 function hasLocal(){
   try{ const k="__t"; window.localStorage.setItem(k,"1"); window.localStorage.removeItem(k); return true; }
   catch(e){ return false; }
 }
+function hasIDB(){ try{ return typeof indexedDB !== "undefined" && indexedDB !== null; }catch(e){ return false; } }
+
+/* IndexedDB key-value helpers (more durable on mobile than localStorage) */
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    const q = indexedDB.open("liftlog-db", 1);
+    q.onupgradeneeded = ()=>{ q.result.createObjectStore("kv"); };
+    q.onsuccess = ()=>res(q.result);
+    q.onerror = ()=>rej(q.error || new Error("idb open failed"));
+    q.onblocked = ()=>rej(new Error("idb blocked"));
+  });
+}
+async function idbGet(k){
+  const db = await idbOpen();
+  try{
+    return await new Promise((res,rej)=>{
+      const r = db.transaction("kv","readonly").objectStore("kv").get(k);
+      r.onsuccess = ()=>res(r.result===undefined ? null : r.result);
+      r.onerror = ()=>rej(r.error || new Error("idb get failed"));
+    });
+  } finally { db.close(); }
+}
+async function idbSet(k,v){
+  const db = await idbOpen();
+  try{
+    return await new Promise((res,rej)=>{
+      const tx = db.transaction("kv","readwrite");
+      tx.objectStore("kv").put(v,k);
+      tx.oncomplete = ()=>res(true);
+      tx.onerror = ()=>rej(tx.error || new Error("idb set failed"));
+      tx.onabort = ()=>rej(tx.error || new Error("idb aborted"));
+    });
+  } finally { db.close(); }
+}
+
 const store = {
   async get(k){
     if(hasHost()){ STORE_MODE="account"; const r = await window.storage.get(k); return r.value; }
-    if(hasLocal()){ STORE_MODE="device"; const v = window.localStorage.getItem(k);
-      if(v===null) throw new Error("empty"); return v; }
+    /* Device mode: prefer IndexedDB, fall back to localStorage */
+    let idbVal=null, lsVal=null;
+    if(hasIDB()){ try{ idbVal = await idbGet(k); }catch(e){} }
+    if(hasLocal()){ lsVal = window.localStorage.getItem(k); }
+    if(idbVal!==null || lsVal!==null){
+      STORE_MODE="device";
+      /* If both exist, use the one with more logged sets (survives partial wipes either way) */
+      if(idbVal!==null && lsVal!==null && idbVal!==lsVal){
+        try{
+          const a=JSON.parse(idbVal), b=JSON.parse(lsVal);
+          return ((a.sets||[]).length >= (b.sets||[]).length) ? idbVal : lsVal;
+        }catch(e){ return idbVal; }
+      }
+      return idbVal!==null ? idbVal : lsVal;
+    }
+    if(hasIDB()||hasLocal()){ STORE_MODE="device"; throw new Error("empty"); }
     STORE_MODE="none"; throw new Error("no storage");
   },
   async set(k,v){
     if(hasHost()){ STORE_MODE="account"; return window.storage.set(k,v); }
-    if(hasLocal()){ STORE_MODE="device"; window.localStorage.setItem(k,v); return true; }
-    STORE_MODE="none"; throw new Error("no storage");
+    /* Device mode: write to BOTH stores; succeed if at least one write lands */
+    let ok=false, err=null;
+    if(hasLocal()){ try{ window.localStorage.setItem(k,v); ok=true; }catch(e){ err=e; } }
+    if(hasIDB()){ try{ await idbSet(k,v); ok=true; }catch(e){ err=err||e; } }
+    if(ok){ STORE_MODE="device"; return true; }
+    STORE_MODE="none"; throw (err || new Error("no storage"));
   }
 };
+
 async function load(){
   try{
     DB = JSON.parse(await store.get(KEY));
   }catch(e){
-    if(hasHost()) STORE_MODE="account"; else if(hasLocal()) STORE_MODE="device"; else STORE_MODE="none";
+    if(hasHost()) STORE_MODE="account"; else if(hasIDB()||hasLocal()) STORE_MODE="device"; else STORE_MODE="none";
     DB = JSON.parse(JSON.stringify(SEED));
   }
   DB.settings = DB.settings || {unit:"lb"};
@@ -347,14 +403,41 @@ async function load(){
   DB.sets = DB.sets || [];
   ["upper","lower"].forEach(k=>(DB.templates[k]||[]).forEach(e=>{ if(e.rir===undefined) e.rir=2; if(e.inc===undefined) e.inc=5; }));
   DB.weights = DB.weights || [];
+  /* Ask the browser not to evict our data under storage pressure */
+  if(STORE_MODE==="device" && navigator.storage && navigator.storage.persist){
+    navigator.storage.persist().catch(()=>{});
+  }
 }
+
 let saveTimer=null;
 function save(){
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async ()=>{
-    try{ await window.storage.set(KEY, JSON.stringify(DB)); }
-    catch(e){ toast("Couldn't save — try again in a moment"); }
+    saveTimer=null;
+    try{
+      await store.set(KEY, JSON.stringify(DB));
+      SAVED_AT = new Date();
+      setSaveBanner(false);
+    }
+    catch(e){ setSaveBanner(true); }
   }, 120);
+}
+/* Flush any pending save immediately when the app is backgrounded or closed.
+   The synchronous localStorage write is the part guaranteed to finish. */
+function flushNow(){
+  if(!DB) return;
+  if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }
+  const v = JSON.stringify(DB);
+  if(!hasHost() && hasLocal()){ try{ window.localStorage.setItem(KEY, v); SAVED_AT=new Date(); }catch(e){} }
+  store.set(KEY, v).then(()=>{ SAVED_AT=new Date(); }).catch(()=>{});
+}
+window.addEventListener("pagehide", flushNow);
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden") flushNow(); });
+
+function setSaveBanner(on){
+  const b = document.getElementById("saveBar");
+  if(!b) return;
+  b.style.display = on ? "block" : "none";
 }
 
 /* ---------------- helpers ---------------- */
@@ -760,7 +843,7 @@ function viewSettings(){
     <div class="card">
       <span class="lbl">Your data</span>
       <p style="font-size:13px;color:var(--dust);margin:8px 0 4px">${DB.sets.length} sets · ${DB.weights.length} weigh-ins</p>
-      <p style="font-size:13px;margin:0 0 4px">Saving to: <b style="color:${STORE_MODE==="none"?"#e8846b":"var(--pin)"}">${STORE_MODE==="account"?"your Claude account":STORE_MODE==="device"?"this device only":"nowhere — storage is blocked"}</b></p>
+      <p style="font-size:13px;margin:0 0 4px">Saving to: <b style="color:${STORE_MODE==="none"?"#e8846b":"var(--pin)"}">${STORE_MODE==="account"?"your Claude account":STORE_MODE==="device"?"this device (browser + IndexedDB)":"nowhere — storage is blocked"}</b>${SAVED_AT?` · last saved <span class="num">${SAVED_AT.toLocaleTimeString()}</span>`:""}</p>
       <button class="wide" id="exportBtn">Export everything as CSV</button>
       <button class="wide danger" id="resetBtn">Erase all data</button>
     </div>
