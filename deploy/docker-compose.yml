@@ -1,0 +1,31 @@
+# Lift Log on prd-dkr01. Run from the repo root:  docker compose -f deploy/docker-compose.yml up -d --build
+services:
+  api:
+    build: { context: .., dockerfile: api/Dockerfile }
+    container_name: liftlog-api
+    restart: unless-stopped
+    ports: ["8090:8080"]           # inf-edge01's Caddy reaches this over Tailscale
+    volumes: ["/opt/liftlog/data:/data"]
+    environment:
+      LIFTLOG_TZ: America/New_York
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 60s
+      timeout: 5s
+
+  garmin-pull:
+    build: { context: .., dockerfile: garmin-pull/Dockerfile }
+    container_name: liftlog-garmin
+    restart: unless-stopped
+    depends_on: [api]
+    env_file: /opt/liftlog/garmin.env   # LIFTLOG_TOKEN=... (kept out of git)
+    environment:
+      LIFTLOG_API: http://api:8080
+      GARMIN_TOKENS: /tokens
+      INTERVAL_H: "3"
+    volumes: ["/opt/liftlog/garmin-tokens:/tokens"]
+    networks: [default, garmin_out]
+    profiles: ["garmin"]               # starts only after the one-time login (see deploy/README.md)
+
+networks:
+  garmin_out: {}

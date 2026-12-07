@@ -1,3 +1,20 @@
+# Lift Log v2
+
+Lift logging from a Garmin watch with the phone never touched, synced through a homelab API.
+
+| Folder | What it is |
+| --- | --- |
+| `api/` | FastAPI + SQLite: the single source of truth. Also serves the PWA. |
+| `pwa/` | The phone app / dashboard (served at liftlog.gabrielphillips.dev). |
+| `watch/` | Connect IQ watch app for the Vivoactive 5 (sideloaded). |
+| `garmin-pull/` | Pulls daily calories and activities from Garmin Connect; pushes 7-day weight back. |
+| `deploy/` | docker compose + deploy notes for prd-dkr01 and the inf-edge01 Caddy block. |
+
+The files in the repo root are the original single-file PWA (GitHub Pages). They stay until the new
+app is confirmed working, then get removed.
+
+---
+
 # Lift Log — install as a home-screen app
 
 Seven files. No build step, no dependencies, no server code.

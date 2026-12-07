@@ -1,0 +1,8 @@
+__pycache__/
+*.db
+*.db-*
+watch/bin/
+watch/resources/secret.xml
+*.prg
+*.der
+*.pem

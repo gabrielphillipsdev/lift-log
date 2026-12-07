@@ -1,0 +1,3 @@
+<properties>
+    <property id="apiUrl" type="string">https://liftlog.gabrielphillips.dev</property>
+</properties>

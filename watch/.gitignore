@@ -1,0 +1,5 @@
+resources/secret.xml
+bin/
+*.prg
+*.der
+*.pem
