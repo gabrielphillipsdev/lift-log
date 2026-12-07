@@ -187,7 +187,7 @@ class DayDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
         if (id == :finish) {
-            WatchUi.pushView(new WatchUi.Confirmation("Finish and save?"), new FinishConfirm(), WatchUi.SLIDE_UP);
+            WatchUi.pushView(new ConfirmMenu("Finish session?", "Finish & save"), new FinishConfirm(), WatchUi.SLIDE_UP);
             return;
         }
         var v = m.slots[id as Number] as Array;
@@ -200,18 +200,32 @@ class DayDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
-class FinishConfirm extends WatchUi.ConfirmationDelegate {
-    function initialize() { ConfirmationDelegate.initialize(); }
-
-    function onResponse(r as WatchUi.Confirm) as Boolean {
-        if (r == WatchUi.CONFIRM_YES && gSession != null) {
-            var s = gSession as LiftSession;
-            s.finish(true);
-            gSession = null;
-            WatchUi.switchToView(new SummaryView(s), new SummaryDelegate(), WatchUi.SLIDE_UP);
-        }
-        return true;
+// Garmin's Confirmation view pops itself after onResponse, which also pops whatever
+// view we switch to there — so confirmations are a two-item Menu2 instead.
+class ConfirmMenu extends WatchUi.Menu2 {
+    function initialize(title as String, yes as String) {
+        Menu2.initialize({:title => title});
+        addItem(new WatchUi.MenuItem(yes, null, :yes, {}));
+        addItem(new WatchUi.MenuItem("Cancel", null, :no, {}));
     }
+}
+
+class FinishConfirm extends WatchUi.Menu2InputDelegate {
+    function initialize() { Menu2InputDelegate.initialize(); }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        if (item.getId() != :yes || gSession == null) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            return;
+        }
+        var s = gSession as LiftSession;
+        s.finish(true);
+        gSession = null;
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);            // the confirm menu
+        WatchUi.switchToView(new SummaryView(s), new SummaryDelegate(), WatchUi.SLIDE_UP);  // replaces the day list
+    }
+
+    function onBack() as Void { WatchUi.popView(WatchUi.SLIDE_DOWN); }
 }
 
 // ==================================================================== "★ X first?"

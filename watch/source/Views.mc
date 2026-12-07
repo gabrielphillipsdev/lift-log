@@ -327,25 +327,27 @@ class CardioDelegate extends WatchUi.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
 
     function onSelect() as Boolean {
-        WatchUi.pushView(new WatchUi.Confirmation("Finish cardio?"), new CardioConfirm(), WatchUi.SLIDE_UP);
+        WatchUi.pushView(new ConfirmMenu("Finish cardio?", "Finish & save"), new CardioConfirm(), WatchUi.SLIDE_UP);
         return true;
     }
 
     function onBack() as Boolean { return true; }  // don't lose the recording by accident
 }
 
-class CardioConfirm extends WatchUi.ConfirmationDelegate {
-    function initialize() { ConfirmationDelegate.initialize(); }
+class CardioConfirm extends WatchUi.Menu2InputDelegate {
+    function initialize() { Menu2InputDelegate.initialize(); }
 
-    function onResponse(r as WatchUi.Confirm) as Boolean {
-        if (r == WatchUi.CONFIRM_YES && gCardio != null) {
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);            // the confirm menu
+        if (item.getId() == :yes && gCardio != null) {
             (gCardio as CardioSession).stop();
             gCardio = null;
-            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            WatchUi.popView(WatchUi.SLIDE_DOWN);             // the cardio screen
             WatchUi.showToast("Cardio saved", null);
         }
-        return true;
     }
+
+    function onBack() as Void { WatchUi.popView(WatchUi.SLIDE_DOWN); }
 }
 
 // ==================================================================== glance (swipe from the watch face)
