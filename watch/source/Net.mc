@@ -35,7 +35,11 @@ module Net {
             return;
         }
         sending = q;
-        Communications.makeWebRequest(url("/api/sync"), q,
+        // the server corrects every timestamp if this watch's clock is off
+        var body = {"clock" => Store.now()};
+        var ks = q.keys();
+        for (var i = 0; i < ks.size(); i++) { body[ks[i]] = q[ks[i]]; }
+        Communications.makeWebRequest(url("/api/sync"), body,
             {:method => Communications.HTTP_REQUEST_METHOD_POST, :headers => headers(),
              :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON},
             new Method(Net, :onSynced));

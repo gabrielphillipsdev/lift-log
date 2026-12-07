@@ -221,6 +221,21 @@ async def sync(req: Request, u=Depends(user)):
     b = await req.json()
     uid = u["id"]
     n = Counter()
+    # a client whose clock is off (seen: a watch reporting Jan 1) sends its own "now"; shift everything by the gap
+    shift = 0
+    if isinstance(b.get("clock"), (int, float)):
+        gap = int(time.time()) - int(b["clock"])
+        if abs(gap) > 120:
+            shift = gap
+            db.run("INSERT OR IGNORE INTO client_errors(id,user_id,ts,source,place,message,version) VALUES(?,?,?,?,?,?,?)",
+                   ("clk-%d" % time.time_ns(), uid, int(time.time()), "server", "clock", "client clock off by %ds; corrected" % gap, ""))
+    if shift:
+        for kind in ("sessions", "sets", "waits", "water", "bodyweight", "errors"):
+            for r in b.get(kind, []):
+                for k in ("start_ts", "end_ts", "ts"):
+                    if isinstance(r.get(k), (int, float)):
+                        r[k] = int(r[k]) + shift
+                r.pop("date", None)
     dates, ended = set(), []
     for s in b.get("sessions", []):
         if s.get("end_ts") and s.get("kind", "lift") == "lift" and s.get("source", "watch") == "watch":
