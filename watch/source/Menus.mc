@@ -62,14 +62,15 @@ class RowItem extends WatchUi.CustomMenuItem {
             dc.setPenWidth(1);
             if (mark == :star) { text(dc, cx, cy, Graphics.FONT_XTINY, "*", ACCENT); }
         }
-        var x = w * 0.27, maxW = w * 0.64;
-        var lf = fit(dc, label, foc ? [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] : [Graphics.FONT_TINY, Graphics.FONT_XTINY], maxW);
-        var hasSub = sub != null && (sub as String).length() > 0;
+        // unfocused rows: one line; the focused row gets the detail line too
+        var x = w * 0.27, maxW = w * 0.62;
+        var hasSub = foc && sub != null && (sub as String).length() > 0;
+        var lf = foc ? fit(dc, label, [Graphics.FONT_SMALL, Graphics.FONT_TINY], maxW) : Graphics.FONT_TINY;
         dc.setColor(mark == :done && !foc ? MUTED : TXT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, hasSub ? cy - h * 0.13 : cy, lf, label, LEFT);
+        dc.drawText(x, hasSub ? cy - h * 0.16 : cy, lf, clip(dc, label, lf, maxW), LEFT);
         if (hasSub) {
-            dc.setColor(mark == :stall ? WARN : (foc ? ACCENT : MUTED), Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x, cy + h * 0.17, Graphics.FONT_XTINY, sub as String, LEFT);
+            dc.setColor(mark == :stall ? WARN : ACCENT, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, cy + h * 0.19, Graphics.FONT_XTINY, clip(dc, sub as String, Graphics.FONT_XTINY, maxW), LEFT);
         }
     }
 }
@@ -80,10 +81,10 @@ class MainTitle extends WatchUi.Drawable {
     function draw(dc as Graphics.Dc) as Void {
         var w = dc.getWidth(), h = dc.getHeight();
         var b = Store.boot();
-        text(dc, w / 2, h * 0.45, Graphics.FONT_TINY, "LIFT LOG", ACCENT);
+        text(dc, w / 2, h * 0.5, Graphics.FONT_TINY, "LIFT LOG", ACCENT);
         var dd = b == null || b["dd"] == null ? 0 : b["dd"] as Number;
-        text(dc, w / 2, h * 0.78, Graphics.FONT_XTINY,
-             dd > 0 ? dd.format("%d") + " double-logged · fix on phone" : Net.lastStatus, dd > 0 ? WARN : MUTED);
+        text(dc, w / 2, h * 0.82, Graphics.FONT_XTINY,
+             dd > 0 ? dd.format("%d") + " double-logged" : Net.lastStatus, dd > 0 ? WARN : MUTED);
     }
 }
 
@@ -196,17 +197,17 @@ class DayTitle extends WatchUi.Drawable {
     function draw(dc as Graphics.Dc) as Void {
         var w = dc.getWidth(), h = dc.getHeight();
         var total = s.slots().size();
-        text(dc, w / 2, h * 0.42, Graphics.FONT_TINY, s.split.toUpper() + "  " + s.doneCount().format("%d") + "/" + total.format("%d"), ACCENT);
+        text(dc, w / 2, h * 0.5, Graphics.FONT_TINY, s.split.toUpper() + "  " + s.doneCount().format("%d") + "/" + total.format("%d"), ACCENT);
         var t;
         if (s.lastLogTs != null && !s.inSet) {
-            t = "rest " + mmss(s.restElapsed()) + "  ·  ~" + (s.remainingS() / 60).format("%d") + "m left";
+            t = "rest " + mmss(s.restElapsed()) + " · " + (s.remainingS() / 60).format("%d") + "m";
         } else {
-            t = "~" + (s.remainingS() / 60).format("%d") + "m  ·  done " + s.finishClock();
+            t = (s.remainingS() / 60).format("%d") + "m · done " + s.finishClock();
         }
         var lb = s.leaveByDelta();
         var late = lb != null && (lb as Number) < 0;
-        if (lb != null) { t = t + "  ·  " + ((lb as Number) >= 0 ? "+" : "") + (lb as Number).format("%d"); }
-        text(dc, w / 2, h * 0.75, Graphics.FONT_XTINY, t, late ? WARN : MUTED);
+        if (lb != null) { t = t + " · " + ((lb as Number) >= 0 ? "+" : "") + (lb as Number).format("%d"); }
+        text(dc, w / 2, h * 0.8, Graphics.FONT_XTINY, t, late ? WARN : MUTED);
     }
 }
 
@@ -231,7 +232,7 @@ class DayItem extends RowItem {
         mark = e["sx"] == true ? :stall : (e["fs"] == 1 ? :star : :todo);
         var t = e["tt"] as String;
         var flag = e["sx"] == true ? "  STALL" : (e["up"] == true ? "  +" + fmtW(e["st"]) : "");
-        sub = t + flag + (v.size() > 1 ? "  ·  " + v.size().format("%d") + " opts" : "");
+        sub = t + flag;
     }
 }
 

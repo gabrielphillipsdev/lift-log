@@ -37,6 +37,14 @@ function fit(dc as Graphics.Dc, s as String, fonts as Array, maxW) {
     return fonts[fonts.size() - 1];
 }
 
+// shorten with "..." until it fits maxW in font
+function clip(dc as Graphics.Dc, s as String, font, maxW) as String {
+    if (dc.getTextWidthInPixels(s, font) <= maxW) { return s; }
+    var n = s.length();
+    while (n > 3 && dc.getTextWidthInPixels(s.substring(0, n) + "...", font) > maxW) { n -= 1; }
+    return s.substring(0, n) + "...";
+}
+
 // progress ring hugging the bezel; frac 0..1, starts at 12 o'clock and runs clockwise
 function ring(dc as Graphics.Dc, frac, color) as Void {
     var w = dc.getWidth(), h = dc.getHeight();
@@ -150,8 +158,8 @@ class RirView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var sw = dc.getWidth(), sh = dc.getHeight();
-        text(dc, sw / 2, sh * 0.15, Graphics.FONT_TINY, "REPS IN RESERVE", ACCENT);
-        text(dc, sw / 2, sh * 0.24, Graphics.FONT_XTINY, fmtW(w) + " x " + r.format("%d") + "  ·  tap to log", MUTED);
+        text(dc, sw / 2, sh * 0.13, Graphics.FONT_SMALL, "RIR", ACCENT);
+        text(dc, sw / 2, sh * 0.23, Graphics.FONT_XTINY, fmtW(w) + " x " + r.format("%d") + " · tap logs", MUTED);
         var target = e["ri"] as Number;
         var labels = ["0", "1", "2", "3+"];
         var tw = sw * 0.29, th = sh * 0.22;
@@ -389,12 +397,12 @@ class SummaryView extends WatchUi.View {
                      [kc == null ? "--" : kc.format("%d"), "KCAL"], [prs.format("%d"), prs == 1 ? "PR" : "PRS"]];
         for (var i = 0; i < 4; i++) {
             var cx = w / 2 + (i % 2 == 0 ? -1 : 1) * w * 0.17;
-            var cy = h * (i < 2 ? 0.42 : 0.62);
+            var cy = h * (i < 2 ? 0.4 : 0.62);
             text(dc, cx, cy, Graphics.FONT_NUMBER_MILD, cells[i][0] as String, i == 3 && prs > 0 ? GOOD : TXT);
-            text(dc, cx, cy + h * 0.075, Graphics.FONT_XTINY, cells[i][1] as String, MUTED);
+            text(dc, cx, cy + h * 0.095, Graphics.FONT_XTINY, cells[i][1] as String, MUTED);
         }
-        text(dc, w / 2, h * 0.83, Graphics.FONT_XTINY,
-             Net.lastStatus.equals("synced") ? "summary sent to phone" : Net.lastStatus, MUTED);
+        text(dc, w / 2, h * 0.86, Graphics.FONT_XTINY,
+             Net.lastStatus.equals("synced") ? "sent to phone" : Net.lastStatus, MUTED);
     }
 }
 
