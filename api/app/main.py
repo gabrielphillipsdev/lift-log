@@ -15,7 +15,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import db, logic
+from . import db, logic, push
 
 TZ = ZoneInfo(os.environ.get("LIFTLOG_TZ", "America/New_York"))
 PWA_DIR = os.environ.get("LIFTLOG_PWA", os.path.join(os.path.dirname(__file__), "..", "..", "pwa"))
@@ -127,6 +127,93 @@ async def put_settings(req: Request, u=Depends(user)):
     return cur
 
 
+def ex_names(uid):
+    return {e["id"]: e["name"] for e in exercises(uid, active_only=False)}
+
+
+# ---------------------------------------------------------------- duplicates + summaries
+def duplicates(uid, since=None, dates=None):
+    """Exercises logged more than once on a day. The program is one working set per exercise, so two
+    sets of the same lift on the same day almost always means it was logged on the watch AND the phone."""
+    sql = "SELECT * FROM sets WHERE user_id=?"
+    args = [uid]
+    if dates:
+        sql += " AND date IN (%s)" % ",".join("?" * len(dates))
+        args += list(dates)
+    elif since:
+        sql += " AND date>=?"
+        args.append(since)
+    groups = defaultdict(list)
+    for r in db.q(sql + " ORDER BY end_ts", args):
+        groups[(r["date"], r["ex_id"])].append(r)
+    ok = {(r["date"], r["ex_id"]) for r in db.q("SELECT date, ex_id FROM dup_ok WHERE user_id=?", (uid,))}
+    names = ex_names(uid)
+    out = []
+    for (d, ex), rows in sorted(groups.items()):
+        if len(rows) > 1 and (d, ex) not in ok:
+            out.append({"date": d, "ex_id": ex, "name": names.get(ex, ex),
+                        "sets": [{k: r[k] for k in ("id", "weight", "reps", "rir", "source", "end_ts", "tags")} for r in rows]})
+    return out
+
+
+def session_summary(uid, sid):
+    s = db.one("SELECT * FROM sessions WHERE id=? AND user_id=?", (sid, uid))
+    if not s:
+        return None
+    names = ex_names(uid)
+    # the session's own sets, plus anything logged on the phone while it was running
+    hi = (s["end_ts"] or int(time.time())) + 600
+    ss = db.q("""SELECT * FROM sets WHERE user_id=? AND (session_id=? OR (date=? AND end_ts BETWEEN ? AND ?))
+                 ORDER BY COALESCE(start_ts, end_ts)""", (uid, sid, day_of(s["start_ts"]), s["start_ts"] - 600, hi))
+    rows, prs = [], 0
+    for x in ss:
+        prev = db.one("""SELECT MAX(weight*(1+(reps+COALESCE(rir,0))/30.0)) AS b FROM sets
+                         WHERE user_id=? AND ex_id=? AND id<>? AND (date<? OR (date=? AND COALESCE(end_ts,0)<COALESCE(?,0)))""",
+                      (uid, x["ex_id"], x["id"], x["date"], x["date"], x["end_ts"]))["b"]
+        e1 = logic.e1rm(x["weight"], x["reps"], x["rir"])
+        pr = bool(prev) and e1 > prev
+        prs += pr
+        rows.append({"ex_id": x["ex_id"], "name": names.get(x["ex_id"], x["ex_id"]), "weight": x["weight"], "reps": x["reps"],
+                     "rir": x["rir"], "e1rm": e1, "pr": pr, "source": x["source"], "tags": x["tags"]})
+    end = s["end_ts"] or (max((x["end_ts"] or 0) for x in ss) if ss else None)
+    rests = [b["start_ts"] - a["end_ts"] for a, b in zip(ss, ss[1:]) if a["end_ts"] and b["start_ts"] and 0 < b["start_ts"] - a["end_ts"] < 1200]
+    waits = db.q("SELECT start_ts, end_ts FROM waits WHERE user_id=? AND session_id=? AND kind='machine'", (uid, sid))
+    return {
+        "id": sid, "date": day_of(s["start_ts"]), "split": s["split"], "start_ts": s["start_ts"], "end_ts": end,
+        "minutes": round((end - s["start_ts"]) / 60) if end else None, "kcal": s["kcal"], "avg_hr": s["avg_hr"], "max_hr": s["max_hr"],
+        "sets": rows, "prs": prs, "volume": round(sum(r["weight"] * r["reps"] for r in rows)),
+        "avg_rest_s": round(statistics.mean(rests)) if rests else None,
+        "wait_min": round(sum(((w["end_ts"] or w["start_ts"]) - w["start_ts"]) for w in waits) / 60, 1),
+        "dups": [d for d in duplicates(uid, dates=[day_of(s["start_ts"])])],
+    }
+
+
+def notify_after_sync(uid, dates, ended):
+    if dates:
+        for d in {x["date"] for x in duplicates(uid, dates=sorted(dates))}:
+            dd = [x for x in duplicates(uid, dates=[d])]
+            key = "dup:%s:%s:%s" % (uid, d, ",".join(sorted("%s=%d" % (x["ex_id"], len(x["sets"])) for x in dd)))
+            if push.once(key):
+                what = ", ".join(x["name"] for x in dd[:3]) + (" +%d more" % (len(dd) - 3) if len(dd) > 3 else "")
+                push.send(uid, "Double-logged set" + ("s" if len(dd) > 1 else ""),
+                          "%s logged twice on %s. Tap to keep the right one." % (what, "today" if d == today().isoformat() else d),
+                          "/?view=dups&date=" + d, tag="dup-" + d)
+    for sid in ended:
+        if push.once("sum:%s" % sid):
+            sm = session_summary(uid, sid)
+            if not sm or not sm["sets"]:
+                continue
+            bits = ["%d set%s" % (len(sm["sets"]), "" if len(sm["sets"]) == 1 else "s")]
+            if sm["minutes"]:
+                bits.append("%d min" % sm["minutes"])
+            if sm["kcal"]:
+                bits.append("%d kcal" % sm["kcal"])
+            if sm["prs"]:
+                bits.append("%d PR%s" % (sm["prs"], "" if sm["prs"] == 1 else "s"))
+            push.send(uid, "%s done" % (sm["split"] or "Lift").title(), " · ".join(bits) + ". Tap for the summary.",
+                      "/?view=summary&id=" + sid, tag="sum-" + sid)
+
+
 # ---------------------------------------------------------------- sync (watch + PWA)
 @app.post("/api/sync")
 async def sync(req: Request, u=Depends(user)):
@@ -134,7 +221,12 @@ async def sync(req: Request, u=Depends(user)):
     b = await req.json()
     uid = u["id"]
     n = Counter()
+    dates, ended = set(), []
     for s in b.get("sessions", []):
+        if s.get("end_ts") and s.get("kind", "lift") == "lift" and s.get("source", "watch") == "watch":
+            prev = db.one("SELECT end_ts FROM sessions WHERE id=?", (s["id"],))
+            if not prev or not prev["end_ts"]:
+                ended.append(s["id"])
         db.run("""INSERT INTO sessions(id,user_id,kind,split,cardio_type,start_ts,end_ts,kcal,avg_hr,max_hr,source,leave_by)
                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                   ON CONFLICT(id) DO UPDATE SET end_ts=COALESCE(excluded.end_ts,end_ts), kcal=COALESCE(excluded.kcal,kcal),
@@ -154,6 +246,7 @@ async def sync(req: Request, u=Depends(user)):
                (s["id"], uid, s.get("session_id"), s["ex_id"], d, s.get("start_ts"), s.get("end_ts"), float(s["weight"]),
                 int(s["reps"]), s.get("rir"), s.get("hr_start"), tags, s.get("note", ""), s.get("source", "watch")))
         n["sets"] += 1
+        dates.add(d)
     for w in b.get("waits", []):
         db.run("INSERT INTO waits(id,user_id,session_id,ex_id,start_ts,end_ts,kind) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET end_ts=excluded.end_ts",
                (w["id"], uid, w.get("session_id"), w.get("ex_id"), int(w["start_ts"]), w.get("end_ts"), w.get("kind", "machine")))
@@ -174,7 +267,56 @@ async def sync(req: Request, u=Depends(user)):
     for d in b.get("deleted_sets", []):
         db.run("DELETE FROM sets WHERE id=? AND user_id=?", (d, uid))
         n["deleted"] += 1
+    try:
+        notify_after_sync(uid, dates, ended)
+    except Exception as e:  # a notification problem must never fail the upload
+        db.run("INSERT OR IGNORE INTO client_errors(id,user_id,ts,source,place,message,version) VALUES(?,?,?,?,?,?,?)",
+               ("srv-%d" % time.time_ns(), uid, int(time.time()), "server", "notify", str(e)[:500], ""))
     return {"ok": True, "counts": dict(n)}
+
+
+# ---------------------------------------------------------------- push, duplicates, summaries
+@app.get("/api/push/key")
+def push_key(u=Depends(user)):
+    return {"key": push.public_key()}
+
+
+@app.post("/api/push/subscribe")
+async def push_subscribe(req: Request, u=Depends(user)):
+    push.subscribe(u["id"], await req.json())
+    return {"ok": True}
+
+
+@app.post("/api/push/unsubscribe")
+async def push_unsubscribe(req: Request, u=Depends(user)):
+    push.unsubscribe(u["id"], (await req.json())["endpoint"])
+    return {"ok": True}
+
+
+@app.post("/api/push/test")
+def push_test(u=Depends(user)):
+    push.send(u["id"], "Lift Log", "Notifications are on.", "/")
+    return {"ok": True}
+
+
+@app.get("/api/dups")
+def get_dups(days: int = 30, u=Depends(user)):
+    return duplicates(u["id"], since=(today() - timedelta(days=days)).isoformat())
+
+
+@app.post("/api/dups/ok")
+async def dups_ok(req: Request, u=Depends(user)):
+    b = await req.json()
+    db.run("INSERT OR IGNORE INTO dup_ok(user_id,date,ex_id) VALUES(?,?,?)", (u["id"], b["date"], b["ex_id"]))
+    return {"ok": True}
+
+
+@app.get("/api/session/{sid}")
+def get_session(sid: str, u=Depends(user)):
+    sm = session_summary(u["id"], sid)
+    if not sm:
+        raise HTTPException(404, "no such session")
+    return sm
 
 
 # ---------------------------------------------------------------- watch bootstrap
@@ -205,7 +347,12 @@ def bootstrap(u=Depends(user)):
     wk0 = (today() - timedelta(days=today().weekday())).isoformat()
     cardio_wk = db.one("SELECT COUNT(*) AS n FROM sessions WHERE user_id=? AND kind='cardio' AND start_ts>=?",
                        (uid, day_bounds(date.fromisoformat(wk0))[0]))["n"]
+    # everything already logged today (from the phone too), so the watch's checklist matches
+    td = {}
+    for r in db.q("SELECT ex_id, weight, reps, rir FROM sets WHERE user_id=? AND date=? ORDER BY end_ts", (uid, today().isoformat())):
+        td[r["ex_id"]] = [r["weight"], r["reps"], r["rir"] if r["rir"] is not None else 0]
     return {
+        "td": td, "dd": len(duplicates(uid, since=(today() - timedelta(days=14)).isoformat())),
         "v": 1, "ts": int(time.time()), "nx": next_split(uid),
         "set": {"bo": st["bottle_oz"], "wg": st["water_goal_oz"], "rf": st["rest_floor_s"], "wp": st["warmup_pct"],
                 "wr": st["warmup_reps"], "wl": st["warmup_light"], "ib": st["idle_buzz_s"], "lb": st["leave_by"],
@@ -480,6 +627,9 @@ def dashboard(days: int = 120, u=Depends(user)):
         "protein_hit": protein_hit, "water_streak": streak,
         "tags": {"counts": tag_counts.most_common(), "by_ex": {t: c.most_common(5) for t, c in tag_ex.items()}},
         "calendar": {"lift": lift_dates, "cardio": sorted({c["date"] for c in cardio})},
+        "today_sets": [{k: s[k] for k in ("id", "ex_id", "weight", "reps", "rir", "source", "end_ts", "session_id")}
+                       for s in sorted((s for s in sets if s["date"] == tdy), key=lambda x: x["end_ts"] or 0)],
+        "dups": duplicates(uid, since=(td - timedelta(days=30)).isoformat()),
     }
 
 

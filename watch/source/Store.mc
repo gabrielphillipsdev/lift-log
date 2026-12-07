@@ -93,7 +93,7 @@ module Store {
 // Problems get queued like any other record and reach the server on the next sync,
 // so a beta install can be troubleshot without plugging the watch in.
 module Report {
-    const VERSION = "0.1.1";
+    const VERSION = "0.2.0";
 
     function error(where as String, e) as Void {
         var msg = "";

@@ -4,6 +4,7 @@
   python -m app.admin new-token <name>         replace a user's token, print it once
   python -m app.admin seed-gabe <name>         load the Dec 7 2026 program + starting sets
   python -m app.admin seed-blank <name>        load the same program with no history
+  python -m app.admin tri13 <name>             Dec 7: cable lying extension becomes the slot-13 primary
 """
 import secrets
 import sys
@@ -25,7 +26,10 @@ PROGRAM = [
     ("u10", "45° Rear Delt Fly", "upper", 10, 0, 10, 15, 5, 1, 90, "rear_delt,upper_back", "", (32.5, 8, 1, "2026-12-05")),
     ("u11", "Toosa Curl", "upper", 11, 0, 5, 8, 5, 1, 120, "biceps", "", (25, 11, 1, "2026-12-05")),
     ("u12", "SA Cuffed Reverse Curl", "upper", 12, 0, 8, 12, 2.5, 1, 120, "brachialis,forearms,biceps", "", (42.5, 6, 2, "2026-12-05")),
-    ("u13", "Skull Crushers", "upper", 13, 0, 8, 12, 5, 1, 120, "triceps", "", (80, 9, 1, "2026-12-03")),
+    ("u13a", "SA Cuffed Cable Lying Ext", "upper", 13, 0, 8, 12, 2.5, 1, 120, "triceps",
+     "Low pulley behind head, bench on your mark, upper arm vertical; lower to ear", None),
+    ("u13", "Skull Crushers", "upper", 13, 1, 8, 12, 5, 1, 120, "triceps", "Same stretch, free bar", (80, 9, 1, "2026-12-03")),
+    ("u13p", "SA Cuffed Pushdown", "upper", 13, 2, 8, 12, 2.5, 1, 120, "triceps", "Bench or cable taken; less long-head stretch", None),
     ("u14", "SA Cuffed Overhead Tricep Ext", "upper", 14, 0, 8, 12, 2.5, 1, 120, "triceps",
      "Long head in the stretch: bench upright, pulley low, elbow pinned", None),
     ("u14b", "SA Tricep Pushdowns", "upper", 14, 1, 5, 8, 2.5, 1, 120, "triceps",
@@ -82,7 +86,22 @@ def seed(name, with_sets):
     print(f"seeded {len(PROGRAM)} exercises for {name}" + (" with starting sets" if with_sets else ""))
 
 
+def tri13(name):
+    """Slot 13 becomes the cuffed cable lying extension; skull crushers and history stay as swap 2."""
+    u = db.one("SELECT id FROM users WHERE name=?", (name,))
+    if not u:
+        sys.exit(f"no user {name}")
+    for (i, n, sp, sl, rk, lo, hi, step, rir, rest, mus, intent, last) in PROGRAM:
+        if sl != 13 or sp != "upper":
+            continue
+        db.run("""INSERT INTO exercises(user_id,id,name,split,slot,rank,lo,hi,step,rir,rest_s,muscles,warmup,intent,star,active)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'auto',?,0,1)
+                  ON CONFLICT(user_id,id) DO UPDATE SET name=excluded.name, slot=excluded.slot, rank=excluded.rank, intent=excluded.intent""",
+               (u["id"], i, n, sp, sl, rk, lo, hi, step, rir, rest, mus, intent))
+    print("slot 13:", [(r["rank"], r["name"]) for r in db.q("SELECT rank,name FROM exercises WHERE user_id=? AND split='upper' AND slot=13 ORDER BY rank", (u["id"],))])
+
+
 if __name__ == "__main__":
     cmd, arg = (sys.argv[1:3] + [None, None])[:2]
     {"add-user": add_user, "new-token": new_token,
-     "seed-gabe": lambda n: seed(n, True), "seed-blank": lambda n: seed(n, False)}.get(cmd, lambda n: print(__doc__))(arg)
+     "tri13": tri13, "seed-gabe": lambda n: seed(n, True), "seed-blank": lambda n: seed(n, False)}.get(cmd, lambda n: print(__doc__))(arg)

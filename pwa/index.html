@@ -8,13 +8,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lift Log">
-<meta name="theme-color" content="#14161a">
+<meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--floor:#14161a;--rack:#1d2127;--rack-2:#252a32;--edge:#333a44;--chalk:#f2f0ea;--dust:#8b929c;--dust-dim:#5e656f;
---pin:#f5d547;--steel:#7fa8c9;--good:#7cc49a;--warn:#e8846b;
+:root{--floor:#000000;--rack:#111418;--rack-2:#1a1f26;--edge:#232a33;--chalk:#f5f7fa;--dust:#7d8590;--dust-dim:#535a64;
+--pin:#3da9fc;--pin-dim:rgba(61,169,252,.14);--steel:#a78bfa;--good:#2cda94;--pr:#2cda94;--warn:#ff6b5b;
 --mono:ui-monospace,"SF Mono","Roboto Mono",Menlo,Consolas,monospace;--ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
@@ -35,13 +35,13 @@ header{position:sticky;top:0;z-index:30;background:var(--floor);border-bottom:1p
 .split button[aria-selected="true"]{color:var(--chalk);border-bottom-color:var(--pin)}
 main{padding:0 0 24px}
 .pad{padding:16px}
-.card{background:var(--rack);border:1px solid var(--edge);border-radius:6px;padding:14px;margin-bottom:12px}
+.card{background:var(--rack);border:1px solid var(--edge);border-radius:14px;padding:16px;margin-bottom:12px}
 .card h3{margin:0 0 10px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dust);font-weight:700}
 .stats{display:flex;gap:10px;margin-bottom:12px}
-.stat{flex:1;background:var(--rack);border:1px solid var(--edge);border-radius:6px;padding:11px 12px;min-width:0}
-.stat .big{font-family:var(--mono);font-size:20px;font-weight:700;margin-top:4px}
+.stat{flex:1;background:var(--rack);border:1px solid var(--edge);border-radius:14px;padding:12px 14px;min-width:0}
+.stat .big{font-family:var(--mono);font-size:22px;font-weight:700;margin-top:4px;color:var(--pin)}
 .stat .sm{font-family:var(--mono);font-size:11px;color:var(--dust);margin-top:2px}
-.bar{height:8px;border-radius:4px;background:var(--rack-2);overflow:hidden;margin-top:6px}
+.bar{height:8px;border-radius:8px;background:var(--rack-2);overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;background:var(--pin)}
 .bar.good i{background:var(--good)}
 .kv{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:12.5px;padding:6px 0;border-top:1px solid var(--edge)}
@@ -54,33 +54,36 @@ main{padding:0 0 24px}
 .rowname{font-size:15px;font-weight:600}
 .rowsub{font-family:var(--mono);font-size:11.5px;color:var(--dust);margin-top:3px}
 .rowsub b{color:var(--chalk)}
-.pin{flex:none;font-size:9px;font-weight:800;letter-spacing:.1em;color:var(--floor);background:var(--pin);padding:3px 6px;border-radius:2px}
+.pin{flex:none;font-size:9px;font-weight:800;letter-spacing:.1em;color:#00131f;background:var(--pin);padding:4px 7px;border-radius:20px}
 .pin.warn{background:var(--warn)}
 .star{color:var(--pin);margin-right:4px}
-.check{flex:none;color:var(--pin);font-family:var(--mono)}
-.slip{background:var(--chalk);color:#16181c;padding:16px}
-.slip .lbl{color:#6a707a}
+.check{flex:none;color:var(--good);font-family:var(--mono);font-size:18px}
+.srcw{font-size:9px;color:var(--dust);border:1px solid var(--edge);border-radius:10px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+.slip{background:var(--rack);border-top:2px solid var(--pin);padding:16px}
+.slip .lbl{color:var(--dust)}
 .steppers{display:flex;gap:10px;margin-top:4px}
-.stepper{flex:1;background:#fff;border:1px solid #d8d5cd;border-radius:4px;overflow:hidden}
+.stepper{flex:1;background:var(--rack-2);border:1px solid var(--edge);border-radius:12px;overflow:hidden}
 .stepper .lbl{display:block;text-align:center;padding:7px 0 2px}
 .sctl{display:flex}
-.sctl button{width:44px;font-size:24px;color:#16181c;background:#eceae3}
+.sctl button{width:48px;font-size:24px;color:var(--pin);background:var(--pin-dim)}
 .sctl input{flex:1;min-width:0;border:0;background:transparent;text-align:center;font-family:var(--mono);font-size:26px;font-weight:700;padding:6px 0 10px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
-.chips button{padding:9px 11px;border:1px solid #d8d5cd;background:#fff;border-radius:4px;font-size:13px;font-weight:600}
-.chips button[aria-pressed="true"]{background:#16181c;color:var(--chalk);border-color:#16181c}
+.chips button{padding:9px 12px;border:1px solid var(--edge);background:var(--rack-2);border-radius:20px;font-size:13px;font-weight:600;color:var(--dust)}
+.chips button[aria-pressed="true"]{background:var(--pin-dim);color:var(--pin);border-color:var(--pin)}
 .rirbar{display:flex;gap:6px;margin-top:12px}
-.rirbar button{flex:1;padding:11px 0;border:1px solid #d8d5cd;background:#fff;border-radius:4px;font-family:var(--mono);font-weight:700}
-.rirbar button[aria-pressed="true"]{background:#16181c;color:var(--chalk)}
+.rirbar button{flex:1;padding:12px 0;border:1px solid var(--edge);background:var(--rack-2);border-radius:12px;font-family:var(--mono);font-weight:700;color:var(--dust)}
+.rirbar button[aria-pressed="true"]{background:var(--pin);color:#00131f;border-color:var(--pin)}
 .slipact{display:flex;gap:8px;margin-top:14px}
-.logbtn{flex:1;background:#16181c;color:var(--chalk);padding:15px;border-radius:4px;font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
-.ghost{padding:15px 18px;border-radius:4px;border:1px solid #c9c5bb;color:#6a707a;font-size:13px;font-weight:700;text-transform:uppercase}
-.hint{margin-top:10px;font-size:12.5px;color:#5c6169}
-.warnbox{background:#fff4d6;border:1px solid #e8d08a;border-radius:4px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#4a3d10}
-.warnbox button{margin-top:8px;margin-right:6px;padding:8px 12px;border-radius:4px;background:#16181c;color:#fff;font-size:12px;font-weight:700}
-select,.txtin{width:100%;padding:12px;border-radius:4px;border:1px solid var(--edge);background:var(--rack-2);color:var(--chalk)}
-.wide{width:100%;padding:14px;border-radius:4px;background:var(--rack-2);border:1px solid var(--edge);color:var(--chalk);font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-top:8px}
-.wide.pin-b{background:var(--pin);color:var(--floor);border-color:var(--pin)}
+.logbtn{flex:1;background:var(--pin);color:#00131f;padding:16px;border-radius:12px;font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.ghost{padding:16px 18px;border-radius:12px;border:1px solid var(--edge);color:var(--dust);font-size:13px;font-weight:700;text-transform:uppercase}
+.hint{margin-top:10px;font-size:12.5px;color:var(--dust)}
+.warnbox{background:rgba(255,107,91,.1);border:1px solid rgba(255,107,91,.5);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:var(--chalk)}
+.infobox{background:var(--pin-dim);border:1px solid rgba(61,169,252,.5);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px}
+.warnbox button,.infobox button{margin-top:8px;margin-right:6px;padding:9px 13px;border-radius:20px;background:var(--rack-2);border:1px solid var(--edge);color:var(--chalk);font-size:12px;font-weight:700}
+.warnbox button.pri{background:var(--warn);color:#1a0300;border-color:var(--warn)}
+select,.txtin{width:100%;padding:12px;border-radius:12px;border:1px solid var(--edge);background:var(--rack-2);color:var(--chalk)}
+.wide{width:100%;padding:14px;border-radius:12px;background:var(--rack-2);border:1px solid var(--edge);color:var(--chalk);font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-top:8px}
+.wide.pin-b{background:var(--pin);color:#00131f;border-color:var(--pin)}
 .empty{color:var(--dust);font-size:14px;text-align:center;padding:30px 16px}
 svg{display:block;width:100%;height:auto;overflow:visible}
 .hist{border-top:1px solid var(--edge);padding:9px 2px;display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:12.5px}
@@ -100,11 +103,11 @@ svg{display:block;width:100%;height:auto;overflow:visible}
 #restBar .rsub{font-family:var(--mono);font-size:11px;color:var(--dust);flex:1}
 #restBar.ready .t,#restBar.ready .rsub{color:var(--pin)}
 #restBar .rbtn{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--dust);border:1px solid var(--edge);border-radius:3px;padding:8px 12px}
-nav{position:fixed;bottom:0;left:0;right:0;z-index:40;display:flex;background:var(--rack);border-top:1px solid var(--edge);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:40;display:flex;background:rgba(10,12,15,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--edge);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;padding:13px 2px 12px;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--dust-dim)}
 nav button[aria-selected="true"]{color:var(--pin)}
 nav .ic{display:block;font-size:16px;margin-bottom:3px;font-family:var(--mono)}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--chalk);color:#16181c;padding:11px 18px;border-radius:4px;font-size:13px;font-weight:600;z-index:60;opacity:0;pointer-events:none;transition:opacity .18s;max-width:88%;text-align:center}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--pin);color:#00131f;padding:11px 18px;border-radius:20px;font-size:13px;font-weight:600;z-index:60;opacity:0;pointer-events:none;transition:opacity .18s;max-width:88%;text-align:center}
 #toast.on{opacity:1}
 .src{font-size:10px;color:var(--dust-dim);font-family:var(--ui)}
 .legend{display:flex;gap:12px;font-size:11px;color:var(--dust);margin-top:6px;flex-wrap:wrap}
@@ -136,6 +139,7 @@ let P = null;            // program payload
 let tab = "today", split = null, openEx = null, draft = {}, progEx = null, dirtyProgram = null;
 let swapChoice = {};     // slot key -> exercise id chosen for today
 let restStart = null, restTarget = 120, restTimer = null;
+let overlay = null;      // {kind:"dups", date} | {kind:"summary", id, data} shown instead of the tab
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = w => w == null ? "—" : (Number.isInteger(+w) ? String(+w) : String(+w));
@@ -191,7 +195,12 @@ function slotsFor(sp) {
   return Object.keys(m).map(Number).sort((a,b)=>a-b).map(k => m[k].sort((a,b)=>a.rank-b.rank));
 }
 function session() { try { const s = JSON.parse(localStorage.getItem(SESSION_KEY)); return s && s.date === todayStr() ? s : null; } catch(e) { return null; } }
-function doneToday() { const s = session(); return s ? s.done : {}; }
+function doneToday() {
+  const out = {}, s = session();
+  if (s) Object.keys(s.done).forEach(k => out[k] = {source: "pwa"});
+  (D?.today_sets || []).forEach(x => out[x.ex_id] = x);
+  return out;
+}
 function e1rm(w, r, rir) { return +(w * (1 + (r + (rir || 0)) / 30)).toFixed(1); }
 
 /* ============================================================ charts */
@@ -231,7 +240,13 @@ function render() {
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab));
   if (!token) return renderLogin();
   if (!D || !P) { $("#view").innerHTML = `<div class="empty">Loading…</div>`; return; }
+  if (overlay) { (overlay.kind === "dups" ? renderDups : renderSummary)(); renderRest(); return; }
   ({today: renderToday, log: renderLog, progress: renderProgress, body: renderBody, settings: renderSettings})[tab]();
+  if ((tab === "today" || tab === "log") && D.dups?.length) {
+    const days = [...new Set(D.dups.map(x => x.date))];
+    $("#view").insertAdjacentHTML("afterbegin", `<div class="pad" style="padding-bottom:0"><div class="warnbox"><b>Double-logged:</b> ${D.dups.map(x => esc(x.name) + " " + sd(x.date)).join(", ")}. Each lift should have one set per day.<br><button class="pri" id="fixDups">Fix ${days.length > 1 ? days.length + " days" : sd(days[0])}</button></div></div>`);
+    $("#fixDups").onclick = () => openOverlay({kind: "dups"});
+  }
   renderRest();
 }
 function renderLogin() {
@@ -256,7 +271,7 @@ function renderToday() {
   $("#view").innerHTML = `<div class="pad">
    <div class="stats">
     <div class="stat"><div class="lbl">Up next</div><div class="big">${t.next_split.toUpperCase()}</div><div class="sm">${ready.length} ready to add weight</div></div>
-    <div class="stat"><div class="lbl">Last lift</div><div class="big">${ls ? sd(ls.date) : "—"}</div><div class="sm">${ls ? (ls.split || "") + " · " + ls.sets + " sets" + (ls.minutes ? " · " + ls.minutes + "m" : "") : ""}</div></div>
+    <div class="stat" id="lastLift" style="cursor:pointer"><div class="lbl">Last lift ›</div><div class="big">${ls ? sd(ls.date) : "—"}</div><div class="sm">${ls ? (ls.split || "") + " · " + ls.sets + " sets" + (ls.minutes ? " · " + ls.minutes + "m" : "") : ""}</div></div>
    </div>
    <div class="card"><h3>Calories burned <span class="src">· Garmin</span></h3>
     <div class="kv"><span class="k">Total today</span><span>${e.burned != null ? Math.round(e.burned) : "—"}</span></div>
@@ -283,6 +298,8 @@ function renderToday() {
    </div>
    <div class="card"><h3>Stall flags</h3>${stalls.length ? stalls.map(s => `<div class="kv"><span>${esc(s.name)}</span><span class="k">${s.last ? fmt(s.last.weight) + "×" + s.last.reps : ""}</span></div>`).join("") : `<div style="color:var(--dust);font-size:13px">Nothing stalled.</div>`}</div>
   </div>`;
+  const lastId = (D.sessions || []).slice(-1)[0]?.id;
+  if (lastId) $("#lastLift").onclick = () => openOverlay({kind: "summary", id: lastId});
   $("#addWater").onclick = () => { enqueue("water", {id: uid(), ts: nowS(), oz: st.bottle_oz}); D.today.energy.water = water + st.bottle_oz; toast("+" + st.bottle_oz + " oz"); render(); };
 }
 
@@ -303,12 +320,14 @@ function renderLog() {
     const ex = pick(sl), stx = statById(ex.id) || {}, last = stx.last, isOpen = openEx === ex.id, did = done[ex.id];
     let row = `<div class="row"><button class="rowbtn" data-ex="${ex.id}"><span class="idx">${String(i + 1).padStart(2, "0")}</span>
       <span class="rowmid"><div class="rowname">${ex.star ? '<span class="star">★</span>' : ""}${esc(ex.name)}${sl.length > 1 ? ` <span class="src">${ex.rank ? "swap " + (ex.rank + 1) : ""}</span>` : ""}</div>
-      <div class="rowsub">${last ? `last <b>${fmt(last.weight)} × ${last.reps}</b> @${last.rir ?? "–"} · ${sd(last.date)}` : "no history"} · ${esc(stx.target?.text || "")}</div></span>
+      <div class="rowsub">${did && did.weight != null ? `today <b>${fmt(did.weight)} × ${did.reps}</b> @${did.rir ?? "–"}<span class="srcw">${did.source === "watch" ? "⌚ watch" : "phone"}</span>` : last ? `last <b>${fmt(last.weight)} × ${last.reps}</b> @${last.rir ?? "–"} · ${sd(last.date)} · ${esc(stx.target?.text || "")}` : "no history · " + esc(stx.target?.text || "")}</div></span>
       ${did ? `<span class="check">✓</span>` : stx.stalled ? `<span class="pin warn">STALL</span>` : stx.target?.ready ? `<span class="pin">+${fmt(ex.step)}</span>` : ""}</button>`;
     if (isOpen) row += slip(ex, sl, stx, starPending(ex));
     return row + `</div>`;
   }).join("");
+  if (Object.keys(done).length) html += `<div class="pad"><button class="wide pin-b" id="sumBtn">Session summary</button></div>`;
   $("#view").innerHTML = html;
+  if ($("#sumBtn")) $("#sumBtn").onclick = async () => { await flush(); await refresh(); const t = (D.sessions || []).filter(x => x.date === todayStr()); const pickS = t.find(x => x.sets) || t.slice(-1)[0]; if (pickS) openOverlay({kind: "summary", id: pickS.id}); else toast("Still syncing — try again in a sec"); };
   document.querySelectorAll(".split button").forEach(b => b.onclick = () => { split = b.dataset.split; openEx = null; render(); });
   document.querySelectorAll(".rowbtn").forEach(b => b.onclick = () => { openEx = openEx === b.dataset.ex ? null : b.dataset.ex; draft = {}; render(); });
   bindSlip();
@@ -318,8 +337,8 @@ function slip(ex, sl, stx, pending) {
   const t = stx.target || {}, last = stx.last;
   if (draft.ex !== ex.id) draft = {ex: ex.id, w: t.weight ?? last?.weight ?? 0, r: last ? Math.max(t.reps_lo || ex.lo, 1) : ex.lo, rir: ex.rir, tags: [], ignoreStar: false};
   let h = `<div class="slip">`;
-  if (pending && !draft.ignoreStar) h += `<div class="warnbox">★ <b>${esc(pending.name)}</b> first? It shares a muscle with this one.<br><button id="goStar" data-ex="${pending.id}">Go to it</button><button id="ignoreStar">Do it anyway</button></div>`;
-  if (sl.length > 1) h += `<div class="lbl">Variant</div><select id="swapSel" style="background:#fff;color:#16181c;border-color:#d8d5cd;margin:4px 0 10px">${sl.map(e => `<option value="${e.id}" ${e.id === ex.id ? "selected" : ""}>${e.rank + 1}. ${esc(e.name)}</option>`).join("")}</select>${ex.intent ? `<div class="hint" style="margin:-4px 0 10px">${esc(ex.intent)}</div>` : ""}`;
+  if (pending && !draft.ignoreStar) h += `<div class="infobox">★ <b>${esc(pending.name)}</b> first? It shares a muscle with this one.<br><button id="goStar" data-ex="${pending.id}">Go to it</button><button id="ignoreStar">Do it anyway</button></div>`;
+  if (sl.length > 1) h += `<div class="lbl">Variant</div><select id="swapSel" style="margin:4px 0 10px">${sl.map(e => `<option value="${e.id}" ${e.id === ex.id ? "selected" : ""}>${e.rank + 1}. ${esc(e.name)}</option>`).join("")}</select>${ex.intent ? `<div class="hint" style="margin:-4px 0 10px">${esc(ex.intent)}</div>` : ""}`;
   h += `<div class="steppers">
     <div class="stepper"><span class="lbl">Weight · ±${fmt(ex.step || 1)}</span><div class="sctl"><button data-d="w-">−</button><input id="wIn" inputmode="decimal" value="${fmt(draft.w)}"><button data-d="w+">+</button></div></div>
     <div class="stepper"><span class="lbl">Reps · ${ex.lo}-${ex.hi}</span><div class="sctl"><button data-d="r-">−</button><input id="rIn" inputmode="numeric" value="${draft.r}"><button data-d="r+">+</button></div></div></div>
@@ -342,6 +361,8 @@ function bindSlip() {
   if ($("#ignoreStar")) $("#ignoreStar").onclick = () => { draft.ignoreStar = true; render(); };
   if ($("#swapSel")) $("#swapSel").onchange = e => { const n = exById(e.target.value); swapChoice[n.split + n.slot] = n.id; openEx = n.id; draft = {}; render(); };
   $("#logBtn").onclick = () => {
+    const dn = doneToday()[ex.id];
+    if (dn && dn.source === "watch" && !confirm(ex.name + " is already logged from your watch today (" + fmt(dn.weight) + " × " + dn.reps + "). Log another set anyway?")) return;
     draft.w = +$("#wIn").value || 0; draft.r = +$("#rIn").value || 0;
     let s = session();
     if (!s) { s = {id: uid(), date: todayStr(), split, start: nowS(), done: {}}; enqueue("sessions", {id: s.id, kind: "lift", split, start_ts: s.start, source: "pwa"}); }
@@ -436,6 +457,78 @@ function balanceLine(en) {
    <div class="hint" style="color:var(--dust)">Compare with the scale: if this and your weight trend disagree for 2+ weeks, your real maintenance differs from the estimates.</div>`;
 }
 
+/* ============================================================ overlays: fix duplicates, session summary */
+function openOverlay(o) { overlay = o; openEx = null; render(); window.scrollTo(0, 0); if (o.kind === "summary") loadSummary(); }
+function closeOverlay() { overlay = null; render(); }
+const hhmm = ts => ts ? new Date(ts * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+
+function renderDups() {
+  const list = (D.dups || []).filter(x => !overlay.date || x.date === overlay.date);
+  const all = list.length ? list : (D.dups || []);
+  let h = `<div class="pad"><button class="ghost" id="ovBack" style="margin-bottom:12px">‹ Back</button>`;
+  if (!all.length) h += `<div class="empty">All fixed. One set per lift per day.</div>`;
+  h += all.map((g, gi) => `<div class="card"><h3>${sd(g.date)} · ${esc(g.name)} · logged ${g.sets.length}×</h3>
+    ${g.sets.map(x => `<div class="kv" style="align-items:center"><span><b class="num">${fmt(x.weight)} × ${x.reps}</b> @${x.rir ?? "–"}<span class="srcw">${x.source === "watch" ? "⌚ watch" : x.source === "pwa" ? "phone" : esc(x.source)}</span><br><span class="k" style="font-size:11px">${hhmm(x.end_ts)}${x.tags ? " · " + esc(x.tags.replaceAll("|", ", ")) : ""}</span></span>
+      <button class="pin" data-keep="${gi}" data-id="${x.id}" style="padding:8px 12px">Keep</button></div>`).join("")}
+    <button class="wide" data-both="${gi}">Both were real sets</button></div>`).join("");
+  $("#view").innerHTML = h + `</div>`;
+  $("#ovBack").onclick = closeOverlay;
+  document.querySelectorAll("[data-keep]").forEach(b => b.onclick = async () => {
+    const g = all[+b.dataset.keep];
+    g.sets.filter(x => x.id !== b.dataset.id).forEach(x => enqueue("deleted_sets", x.id));
+    D.dups = D.dups.filter(x => x !== g); toast("Kept one, removed " + (g.sets.length - 1)); render();
+  });
+  document.querySelectorAll("[data-both]").forEach(b => b.onclick = async () => {
+    const g = all[+b.dataset.both];
+    try { await api("/api/dups/ok", {method: "POST", body: JSON.stringify({date: g.date, ex_id: g.ex_id})}); D.dups = D.dups.filter(x => x !== g); render(); } catch (e) { toast("Offline — try again"); }
+  });
+}
+
+async function loadSummary() {
+  try { overlay.data = await api("/api/session/" + encodeURIComponent(overlay.id)); } catch (e) { overlay.err = true; }
+  if (overlay) render();
+}
+function renderSummary() {
+  const m = overlay.data;
+  let h = `<div class="pad"><button class="ghost" id="ovBack" style="margin-bottom:12px">‹ Back</button>`;
+  if (!m) { $("#view").innerHTML = h + `<div class="empty">${overlay.err ? "Couldn't load that session." : "Loading…"}</div></div>`; $("#ovBack").onclick = closeOverlay; return; }
+  const tile = (lbl, v, sub = "") => `<div class="stat"><div class="lbl">${lbl}</div><div class="big">${v ?? "—"}</div><div class="sm">${sub}</div></div>`;
+  h += `<div style="margin:0 2px 14px"><div class="lbl">${new Date(m.start_ts * 1000).toLocaleDateString(undefined, {weekday: "long", month: "short", day: "numeric"})} · ${hhmm(m.start_ts)}–${hhmm(m.end_ts)}</div>
+    <div style="font-size:30px;font-weight:800;margin-top:4px">${esc((m.split || "lift").toUpperCase())} <span style="color:var(--pin)">done</span></div></div>`;
+  if (m.dups?.length) h += `<div class="warnbox">${m.dups.map(x => esc(x.name)).join(", ")} logged twice.<br><button class="pri" id="sumFix">Fix it</button></div>`;
+  h += `<div class="stats">${tile("Time", m.minutes != null ? m.minutes + "m" : "—")}${tile("Sets", m.sets.length)}${tile("PRs", m.prs, m.prs ? "nice" : "")}</div>
+    <div class="stats">${tile("Calories", m.kcal != null ? Math.round(m.kcal) : "—", "Garmin")}${tile("Avg HR", m.avg_hr != null ? Math.round(m.avg_hr) : "—", m.max_hr ? "max " + Math.round(m.max_hr) : "")}${tile("Avg rest", m.avg_rest_s != null ? mmss(m.avg_rest_s) : "—", m.wait_min ? m.wait_min + "m waiting" : "")}</div>
+    <div class="card"><h3>Sets · ${m.volume.toLocaleString()} lb moved</h3>
+    ${m.sets.map(x => `<div class="kv"><span>${x.pr ? '<span class="pin" style="background:var(--pr);margin-right:6px">PR</span>' : ""}${esc(x.name)}</span><span><b>${fmt(x.weight)} × ${x.reps}</b> @${x.rir ?? "–"}</span></div>`).join("") || `<div class="empty">No sets</div>`}</div></div>`;
+  $("#view").innerHTML = h;
+  $("#ovBack").onclick = closeOverlay;
+  if ($("#sumFix")) $("#sumFix").onclick = () => openOverlay({kind: "dups", date: m.date});
+}
+
+/* ============================================================ push notifications */
+const pushOK = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function pushState() {
+  if (!pushOK()) return "unsupported";
+  if (Notification.permission === "denied") return "denied";
+  const reg = await navigator.serviceWorker.ready;
+  return (await reg.pushManager.getSubscription()) ? "on" : "off";
+}
+async function enablePush() {
+  try {
+    if (await Notification.requestPermission() !== "granted") { toast("Notifications blocked in iOS Settings"); return; }
+    const reg = await navigator.serviceWorker.ready, {key} = await api("/api/push/key");
+    const raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0));
+    const sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: raw});
+    await api("/api/push/subscribe", {method: "POST", body: JSON.stringify(sub.toJSON())});
+    toast("Notifications on"); render();
+  } catch (e) { toast("Couldn't turn on: " + e.message); }
+}
+function route(url) {
+  const q = new URL(url, location.origin).searchParams, v = q.get("view");
+  if (v === "dups") openOverlay({kind: "dups", date: q.get("date")});
+  else if (v === "summary" && q.get("id")) openOverlay({kind: "summary", id: q.get("id")});
+}
+
 /* ============================================================ SETTINGS */
 function renderSettings() {
   const st = D.settings, exs = dirtyProgram || JSON.parse(JSON.stringify(P.exercises));
@@ -462,6 +555,8 @@ function renderSettings() {
       <div class="exgrid" style="grid-template-columns:1fr 1fr"><label>Muscles<input class="mini" style="text-align:left" data-i="${i}" data-f="muscles" value="${esc(e.muscles)}"></label><label>Intent note<input class="mini" style="text-align:left" data-i="${i}" data-f="intent" value="${esc(e.intent)}"></label></div></div>`).join("")
       + `<button class="wide" data-add="${sp}">+ Add ${sp} exercise or variant</button>`).join("")}
     <button class="wide pin-b" id="saveProg">Save program</button></div>
+   <div class="card"><h3>Notifications</h3><p style="font-size:13px;color:var(--dust);margin:0 0 4px">Your lift summary when you finish on the watch, and a heads-up if a set got logged on both the watch and the phone.</p>
+    <div id="pushBox" class="hint">Checking…</div></div>
    <div class="card"><h3>Food from MyFitnessPal</h3><p style="font-size:13px;color:var(--dust);margin:0">An iOS Shortcut posts the day's meals from Apple Health to <code>${location.origin}/api/food</code> with header <code>Authorization: Bearer &lt;token&gt;</code>. Body: <code>{"date":"YYYY-MM-DD","meals":[{"meal":"Breakfast","kcal":0,"protein":0,"carbs":0,"fat":0}]}</code></p></div>
    <div class="card"><h3>Data</h3><button class="wide" id="csvBtn">Export everything as CSV</button><button class="wide" id="syncBtn">Sync now</button><button class="wide" id="outBtn" style="color:var(--warn)">Sign out of this device</button></div>
   </div>`;
@@ -479,6 +574,13 @@ function renderSettings() {
     body.cardio_types = $("#cardioIn").value.split("\n").map(s => s.trim()).filter(Boolean);
     try { await api("/api/settings", {method: "PUT", body: JSON.stringify(body)}); toast("Settings saved"); refresh(); } catch (e) { toast("Save failed"); }
   };
+  pushState().then(stt => {
+    const box = $("#pushBox"); if (!box) return;
+    if (stt === "unsupported") box.innerHTML = "Open Lift Log from its Home Screen icon (not Safari) to turn these on.";
+    else if (stt === "denied") box.innerHTML = "Blocked. Turn on in iOS Settings → Notifications → Lift Log.";
+    else if (stt === "on") { box.innerHTML = `<span style="color:var(--good)">On for this phone.</span><button class="wide" id="pushTest">Send a test</button>`; $("#pushTest").onclick = () => api("/api/push/test", {method: "POST"}).then(() => toast("Sent")); }
+    else { box.innerHTML = `<button class="wide pin-b" id="pushOn">Turn on notifications</button>`; $("#pushOn").onclick = enablePush; }
+  });
   $("#csvBtn").onclick = async () => { const t = await api("/api/export.csv"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], {type: "text/csv"})); a.download = "liftlog-" + todayStr() + ".csv"; a.click(); };
   $("#syncBtn").onclick = () => { flush(); refresh(); };
   $("#outBtn").onclick = () => { if (confirm("Sign out? Queued, unsynced logs stay on this device.")) logout(); };
@@ -489,7 +591,14 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => { tab = b
 window.addEventListener("online", flush);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && token) { flush(); refresh(); } });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-render(); if (token) { flush(); refresh(); }
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => { if (e.data?.url && token) { refresh().then(() => route(e.data.url)); } });
+render();
+if (token) {
+  flush();
+  refresh().then(() => { if (location.search) { route(location.href); history.replaceState(null, "", location.pathname); } });
+}
+// pick up sets logged on the watch while the app is open (skipped mid-entry so nothing gets wiped)
+setInterval(() => { if (token && !document.hidden && !openEx && tab !== "settings") refresh(); }, 30000);
 </script>
 </body>
 </html>

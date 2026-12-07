@@ -1,4 +1,4 @@
-const CACHE = "liftlog-v2-1";
+const CACHE = "liftlog-v3-1";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest",
                 "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 
@@ -23,4 +23,22 @@ self.addEventListener("fetch", e => {
       return res;
     }).catch(() => caches.match(e.request).then(hit => hit || caches.match("./index.html")))
   );
+});
+
+// Pushes from the Lift Log server: lift summaries and double-logged-set warnings.
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = {title: "Lift Log", body: e.data && e.data.text()}; }
+  e.waitUntil(self.registration.showNotification(d.title || "Lift Log", {
+    body: d.body || "", tag: d.tag, icon: "icon-192.png", badge: "icon-192.png", data: {url: d.url || "/"}
+  }));
+});
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "/";
+  e.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true}).then(list => {
+    for (const c of list) { c.focus(); c.postMessage({url}); return; }
+    return self.clients.openWindow(url);
+  }));
 });

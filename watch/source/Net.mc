@@ -96,6 +96,7 @@ module Net {
         }
         if (code == 200 && data instanceof Dictionary) {
             Store.put("boot", data);
+            if (gSession != null) { (gSession as LiftSession).mergeServer(); }
             // the server total already includes every upload that succeeded
             if (Store.queueCount() == 0) { Store.setWaterBase(data["wt"]); }
             lastStatus = "synced";

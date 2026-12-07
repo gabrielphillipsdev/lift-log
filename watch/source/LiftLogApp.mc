@@ -10,6 +10,7 @@ var gDayMenu = null;   // DayMenu while it's on screen
 
 class LiftLogApp extends Application.AppBase {
     var timer = null;
+    var ticks = 0;
 
     function initialize() {
         AppBase.initialize();
@@ -29,7 +30,9 @@ class LiftLogApp extends Application.AppBase {
     function tick() as Void {
         try {
             if (gSession != null) { (gSession as LiftSession).tick(); }
-            if (gDayMenu != null) { (gDayMenu as DayMenu).refreshTitle(); }
+            // pull in anything logged on the phone while a session is running
+            ticks += 1;
+            if (gSession != null && ticks % 45 == 0 && !(gSession as LiftSession).inSet) { Net.sync(); }
         } catch (e) {
             Report.error("tick", e);
         }

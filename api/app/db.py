@@ -77,6 +77,13 @@ CREATE TABLE IF NOT EXISTS client_errors(
   id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, ts INTEGER NOT NULL,
   source TEXT NOT NULL DEFAULT 'watch', place TEXT, message TEXT, version TEXT
 );
+CREATE TABLE IF NOT EXISTS push_subs(
+  endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL, sub TEXT NOT NULL, created INTEGER
+);
+CREATE TABLE IF NOT EXISTS notified(key TEXT PRIMARY KEY, ts INTEGER);
+CREATE TABLE IF NOT EXISTS dup_ok(        -- "these really were two sets", so stop flagging them
+  user_id INTEGER NOT NULL, date TEXT NOT NULL, ex_id TEXT NOT NULL, PRIMARY KEY(user_id, date, ex_id)
+);
 CREATE TABLE IF NOT EXISTS food(
   user_id INTEGER NOT NULL, date TEXT NOT NULL, meal TEXT NOT NULL,
   kcal REAL, protein REAL, carbs REAL, fat REAL,

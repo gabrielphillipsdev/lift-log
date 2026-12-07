@@ -57,6 +57,7 @@ class LiftSession {
                 }
             }
         }
+        mergeServer();
         if (Toybox has :ActivityRecording) {
             rec = ActivityRecording.createSession({
                 :name => "Lift " + (sp.equals("upper") ? "Upper" : "Lower"),
@@ -66,6 +67,23 @@ class LiftSession {
             rec.start();
         }
         save();
+    }
+
+    // sets the server already has for today (logged on the phone, or before the app restarted)
+    function mergeServer() as Void {
+        var b = Store.boot();
+        if (b == null || b["td"] == null) { return; }
+        var td = b["td"] as Dictionary;
+        var ks = td.keys();
+        for (var i = 0; i < ks.size(); i++) {
+            if (done[ks[i]] != null) { continue; }
+            done[ks[i]] = td[ks[i]];
+            var e = ex(ks[i]);
+            if (e != null) {
+                var m = e["m"] as Array;
+                for (var j = 0; j < m.size(); j++) { trained[m[j]] = true; }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- program helpers

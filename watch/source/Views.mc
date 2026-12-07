@@ -2,16 +2,25 @@ import Toybox.Activity;
 import Toybox.ActivityRecording;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.System;
 import Toybox.WatchUi;
 
-const PIN = 0xF5D547;
-const DUST = 0x8B929C;
-const STEEL = 0x7FA8C9;
+// ---------------------------------------------------------------- palette (matches the phone app)
+const BG = 0x000000;
+const CARD = 0x111418;
+const TRACK = 0x232A33;
+const ACCENT = 0x3DA9FC;   // electric blue
+const GOOD = 0x2CDA94;     // ready / PR green
+const TXT = 0xF5F7FA;
+const MUTED = 0x7D8590;
+const WARN = 0xFF6B5B;
+const INK = 0x00131F;      // text on blue/green fills
 const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+const LEFT = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
 
 function clear(dc as Graphics.Dc) as Void {
-    dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+    dc.setColor(TXT, BG);
     dc.clear();
 }
 
@@ -20,9 +29,54 @@ function text(dc as Graphics.Dc, x, y, font, s as String, color) as Void {
     dc.drawText(x, y, font, s, CENTER);
 }
 
-// ==================================================================== number stepper: tap left = minus, right = plus, middle or START = done
+// the biggest of the given fonts that fits maxW
+function fit(dc as Graphics.Dc, s as String, fonts as Array, maxW) {
+    for (var i = 0; i < fonts.size(); i++) {
+        if (dc.getTextWidthInPixels(s, fonts[i]) <= maxW) { return fonts[i]; }
+    }
+    return fonts[fonts.size() - 1];
+}
+
+// progress ring hugging the bezel; frac 0..1, starts at 12 o'clock and runs clockwise
+function ring(dc as Graphics.Dc, frac, color) as Void {
+    var w = dc.getWidth(), h = dc.getHeight();
+    var r = (w < h ? w : h) / 2 - 9;
+    dc.setPenWidth(12);
+    dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
+    dc.drawCircle(w / 2, h / 2, r);
+    if (frac > 0) {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        if (frac >= 1) {
+            dc.drawCircle(w / 2, h / 2, r);
+        } else {
+            var end = 90 - (360 * frac).toNumber();
+            dc.drawArc(w / 2, h / 2, r, Graphics.ARC_CLOCKWISE, 90, end < 0 ? end + 360 : end);
+        }
+    }
+    dc.setPenWidth(1);
+}
+
+function pill(dc as Graphics.Dc, cx, cy, pw, ph, fill, label as String, ink, font) as Void {
+    dc.setColor(fill, Graphics.COLOR_TRANSPARENT);
+    dc.fillRoundedRectangle(cx - pw / 2, cy - ph / 2, pw, ph, ph / 2);
+    text(dc, cx, cy, font, label, ink);
+}
+
+function circleBtn(dc as Graphics.Dc, cx, cy, r, label as String) as Void {
+    dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
+    dc.fillCircle(cx, cy, r);
+    text(dc, cx, cy - 2, Graphics.FONT_LARGE, label, ACCENT);
+}
+
+function hrLine(hr, target) as String {
+    var s = "HR " + (hr == null ? "--" : hr.format("%d"));
+    if (target != null) { s += "  /  " + target.format("%d"); }
+    return s;
+}
+
+// ==================================================================== number stepper: tap left = minus, right = plus, middle or bottom = OK
 class StepperView extends WatchUi.View {
-    var title; var value; var step; var minV; var maxV; var dec;
+    var title; var value; var step; var minV; var maxV; var dec; var hint = null;
 
     function initialize(t as String, v as Float, st as Float, mn as Float, mx as Float, decimals as Number) {
         View.initialize();
@@ -43,13 +97,12 @@ class StepperView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var w = dc.getWidth(), h = dc.getHeight();
-        text(dc, w / 2, h * 0.2, Graphics.FONT_SMALL, title, DUST);
-        text(dc, w / 2, h * 0.47, Graphics.FONT_NUMBER_HOT, shown(), Graphics.COLOR_WHITE);
-        text(dc, w * 0.12, h * 0.47, Graphics.FONT_LARGE, "-", PIN);
-        text(dc, w * 0.88, h * 0.47, Graphics.FONT_LARGE, "+", PIN);
-        dc.setColor(PIN, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(w * 0.3, h * 0.72, w * 0.4, h * 0.13, 12);
-        text(dc, w / 2, h * 0.785, Graphics.FONT_SMALL, "OK", Graphics.COLOR_BLACK);
+        text(dc, w / 2, h * 0.17, fit(dc, title, [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY], w * 0.62), title, ACCENT);
+        if (hint != null) { text(dc, w / 2, h * 0.27, Graphics.FONT_XTINY, hint as String, MUTED); }
+        text(dc, w / 2, h * 0.47, Graphics.FONT_NUMBER_HOT, shown(), TXT);
+        circleBtn(dc, w * 0.14, h * 0.47, h * 0.085, "-");
+        circleBtn(dc, w * 0.86, h * 0.47, h * 0.085, "+");
+        pill(dc, w / 2, h * 0.79, w * 0.42, h * 0.15, ACCENT, "OK", INK, Graphics.FONT_MEDIUM);
     }
 }
 
@@ -85,7 +138,71 @@ class StepperDelegate extends WatchUi.BehaviorDelegate {
     function onPreviousPage() as Boolean { view().bump(1); return true; }
 }
 
-// ==================================================================== GO screen: rest, heart rate vs target, swap
+// ==================================================================== RIR: four big tiles, a tap logs the set
+class RirView extends WatchUi.View {
+    var e; var w; var r;
+
+    function initialize(ex, weight, reps) {
+        View.initialize();
+        e = ex; w = weight; r = reps;
+    }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        clear(dc);
+        var sw = dc.getWidth(), sh = dc.getHeight();
+        text(dc, sw / 2, sh * 0.15, Graphics.FONT_TINY, "REPS IN RESERVE", ACCENT);
+        text(dc, sw / 2, sh * 0.24, Graphics.FONT_XTINY, fmtW(w) + " x " + r.format("%d") + "  ·  tap to log", MUTED);
+        var target = e["ri"] as Number;
+        var labels = ["0", "1", "2", "3+"];
+        var tw = sw * 0.29, th = sh * 0.22;
+        for (var i = 0; i < 4; i++) {
+            var c = [sw / 2 + (i % 2 == 0 ? -1 : 1) * sw * 0.155, sh * (i < 2 ? 0.42 : 0.68)];
+            var on = i == target;
+            dc.setColor(on ? ACCENT : CARD, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(c[0] - tw / 2, c[1] - th / 2, tw, th, 18);
+            if (!on) {
+                dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
+                dc.setPenWidth(2);
+                dc.drawRoundedRectangle(c[0] - tw / 2, c[1] - th / 2, tw, th, 18);
+                dc.setPenWidth(1);
+            }
+            text(dc, c[0], c[1], Graphics.FONT_NUMBER_MILD, labels[i], on ? INK : TXT);
+        }
+        text(dc, sw / 2, sh * 0.89, Graphics.FONT_XTINY, "+ TAGS", MUTED);
+    }
+}
+
+class RirDelegate extends WatchUi.BehaviorDelegate {
+    var s; var e; var w; var r;
+
+    function initialize(sess, ex, weight, reps) {
+        BehaviorDelegate.initialize();
+        s = sess; e = ex; w = weight; r = reps;
+    }
+
+    function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        var xy = evt.getCoordinates();
+        var sw = System.getDeviceSettings().screenWidth;
+        var sh = System.getDeviceSettings().screenHeight;
+        if (xy[1] > sh * 0.82) { return tags(); }
+        if (xy[1] < sh * 0.29) { return true; }
+        var col = xy[0] < sw / 2 ? 0 : 1;
+        var row = xy[1] < sh * 0.55 ? 0 : 1;
+        Flow.log(s, e, w, r, row * 2 + col, []);
+        return true;
+    }
+
+    // START button: log with the program's target RIR
+    function onSelect() as Boolean { Flow.log(s, e, w, r, e["ri"] as Number, []); return true; }
+    function onNextPage() as Boolean { return tags(); }
+
+    function tags() as Boolean {
+        WatchUi.switchToView(new TagsMenu(), new TagsDelegate(s, e, w, r, e["ri"] as Number), WatchUi.SLIDE_UP);
+        return true;
+    }
+}
+
+// ==================================================================== GO screen: rest ring, heart rate vs target, swap
 class GoView extends WatchUi.View {
     var s; var e; var variants;
 
@@ -97,23 +214,34 @@ class GoView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var w = dc.getWidth(), h = dc.getHeight();
-        var name = (e["fs"] == 1 ? "* " : "") + (e["n"] as String);
-        text(dc, w / 2, h * 0.13, Graphics.FONT_XTINY, variants.size() > 1 ? "tap here to swap" : "", STEEL);
-        text(dc, w / 2, h * 0.22, Graphics.FONT_SMALL, name, Graphics.COLOR_WHITE);
-        var last = e["l"] == null ? "no history" : "last " + fmtW((e["l"] as Array)[0]) + "x" + ((e["l"] as Array)[1] as Number).format("%d");
-        text(dc, w / 2, h * 0.31, Graphics.FONT_XTINY, last + " · " + (e["tt"] as String), DUST);
         var target = s.restTarget(e);
         var el = s.restElapsed();
-        var ready = s.lastLogTs == null || s.isReady(e);
-        text(dc, w / 2, h * 0.45, Graphics.FONT_NUMBER_MEDIUM, s.lastLogTs == null ? "--:--" : mmss(el), ready ? PIN : Graphics.COLOR_WHITE);
-        text(dc, w / 2, h * 0.57, Graphics.FONT_XTINY, target > 0 ? "rest " + mmss(target) : "first set", DUST);
+        var first = s.lastLogTs == null;
+        var ready = first || s.isReady(e);
+        ring(dc, first ? 1.0 : (target > 0 ? el.toFloat() / target : 1.0), ready ? GOOD : ACCENT);
+
+        if (variants.size() > 1) { text(dc, w / 2, h * 0.14, Graphics.FONT_XTINY, "SWAP  " + variants.size().format("%d"), ACCENT); }
+        var name = (e["fs"] == 1 ? "* " : "") + (e["n"] as String);
+        text(dc, w / 2, h * 0.24, fit(dc, name, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY], w * 0.74), name, TXT);
+        var d = s.done[e["i"]];
+        var sub;
+        var subColor = MUTED;
+        if (d != null) {
+            sub = "LOGGED " + fmtW((d as Array)[0]) + "x" + ((d as Array)[1] as Number).format("%d");
+            subColor = WARN;
+        } else {
+            var last = e["l"] == null ? "new" : fmtW((e["l"] as Array)[0]) + "x" + ((e["l"] as Array)[1] as Number).format("%d");
+            sub = last + "  >  " + (e["tt"] as String);
+        }
+        text(dc, w / 2, h * 0.33, fit(dc, sub, [Graphics.FONT_TINY, Graphics.FONT_XTINY], w * 0.78), sub, subColor);
+
+        text(dc, w / 2, h * 0.5, Graphics.FONT_NUMBER_MEDIUM, first ? "GO" : mmss(el), ready ? GOOD : TXT);
+        text(dc, w / 2, h * 0.615, Graphics.FONT_XTINY, first ? "first set" : (ready ? "READY" : "rest " + mmss(target)), ready ? GOOD : MUTED);
         var hr = s.heartRate();
         var ht = e["hr"];
-        text(dc, w / 2, h * 0.65, Graphics.FONT_XTINY,
-            "HR " + (hr == null ? "--" : hr.format("%d")) + (ht == null ? "" : " > " + ht.format("%d")), DUST);
-        dc.setColor(ready ? PIN : 0x333A44, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(w / 2, h * 0.83, h * 0.1);
-        text(dc, w / 2, h * 0.83, Graphics.FONT_SMALL, "GO", ready ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE);
+        var hrOk = ht == null || hr == null || hr <= ht;
+        text(dc, w / 2, h * 0.69, Graphics.FONT_TINY, hrLine(hr, ht), hrOk ? TXT : WARN);
+        pill(dc, w / 2, h * 0.835, w * 0.46, h * 0.15, ready ? GOOD : ACCENT, "GO", INK, Graphics.FONT_MEDIUM);
     }
 }
 
@@ -127,11 +255,11 @@ class GoDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(evt as WatchUi.ClickEvent) as Boolean {
         var h = System.getDeviceSettings().screenHeight;
-        if (evt.getCoordinates()[1] < h * 0.27 && variants.size() > 1) {
+        if (evt.getCoordinates()[1] < h * 0.3 && variants.size() > 1) {
             WatchUi.switchToView(new SwapMenu(variants), new SwapDelegate(s, variants), WatchUi.SLIDE_LEFT);
             return true;
         }
-        if (evt.getCoordinates()[1] > h * 0.68) { return start(); }
+        if (evt.getCoordinates()[1] > h * 0.72) { return start(); }
         return true;
     }
 
@@ -156,14 +284,15 @@ class InSetView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var w = dc.getWidth(), h = dc.getHeight();
-        text(dc, w / 2, h * 0.2, Graphics.FONT_SMALL, e["n"] as String, Graphics.COLOR_WHITE);
-        text(dc, w / 2, h * 0.3, Graphics.FONT_XTINY, e["tt"] as String, DUST);
-        text(dc, w / 2, h * 0.48, Graphics.FONT_NUMBER_HOT, mmss(Store.now() - s.setStartTs), PIN);
-        var hr = s.heartRate();
-        text(dc, w / 2, h * 0.63, Graphics.FONT_XTINY, "HR " + (hr == null ? "--" : hr.format("%d")), DUST);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(w * 0.25, h * 0.74, w * 0.5, h * 0.13, 12);
-        text(dc, w / 2, h * 0.805, Graphics.FONT_SMALL, "DONE", Graphics.COLOR_BLACK);
+        var t = Store.now() - s.setStartTs;
+        var typical = e["ds"] == null ? 45 : e["ds"] as Number;
+        ring(dc, typical > 0 ? t.toFloat() / typical : 0.0, ACCENT);
+        var name = e["n"] as String;
+        text(dc, w / 2, h * 0.2, fit(dc, name, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY], w * 0.7), name, TXT);
+        text(dc, w / 2, h * 0.3, Graphics.FONT_TINY, e["tt"] as String, ACCENT);
+        text(dc, w / 2, h * 0.49, Graphics.FONT_NUMBER_HOT, mmss(t), TXT);
+        text(dc, w / 2, h * 0.645, Graphics.FONT_TINY, hrLine(s.heartRate(), null), MUTED);
+        pill(dc, w / 2, h * 0.815, w * 0.5, h * 0.16, TXT, "DONE", INK, Graphics.FONT_MEDIUM);
     }
 }
 
@@ -204,17 +333,18 @@ class WarmupView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var w = dc.getWidth(), h = dc.getHeight();
+        ring(dc, 0.0, ACCENT);
         var tw = e["tw"].toFloat();
         var pct = (Store.setting("wp", 75) as Number) / 100.0;
-        text(dc, w / 2, h * 0.2, Graphics.FONT_SMALL, "Warm-up", DUST);
-        text(dc, w / 2, h * 0.3, Graphics.FONT_XTINY, e["n"] as String, Graphics.COLOR_WHITE);
+        text(dc, w / 2, h * 0.17, Graphics.FONT_TINY, "WARM-UP", ACCENT);
+        var name = e["n"] as String;
+        text(dc, w / 2, h * 0.27, fit(dc, name, [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY], w * 0.72), name, TXT);
         if (Store.setting("wl", false) == true && s.isFirstCompound(e)) {
-            text(dc, w / 2, h * 0.42, Graphics.FONT_SMALL, fmtW(roundTo(tw * 0.5)) + " x 5", DUST);
+            text(dc, w / 2, h * 0.38, Graphics.FONT_TINY, "first " + fmtW(roundTo(tw * 0.5)) + " x 5", MUTED);
         }
-        text(dc, w / 2, h * 0.55, Graphics.FONT_NUMBER_MEDIUM, fmtW(roundTo(tw * pct)) + " x " + (Store.setting("wr", "3-4") as String), PIN);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(w * 0.25, h * 0.74, w * 0.5, h * 0.13, 12);
-        text(dc, w / 2, h * 0.805, Graphics.FONT_SMALL, "DONE", Graphics.COLOR_BLACK);
+        text(dc, w / 2, h * 0.52, Graphics.FONT_NUMBER_MEDIUM, fmtW(roundTo(tw * pct)), TXT);
+        text(dc, w / 2, h * 0.64, Graphics.FONT_TINY, "x " + (Store.setting("wr", "3-4") as String) + " reps", MUTED);
+        pill(dc, w / 2, h * 0.815, w * 0.5, h * 0.16, ACCENT, "DONE", INK, Graphics.FONT_MEDIUM);
     }
 }
 
@@ -248,13 +378,23 @@ class SummaryView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var w = dc.getWidth(), h = dc.getHeight();
+        var total = s.slots().size();
+        ring(dc, total > 0 ? s.doneCount().toFloat() / total : 1.0, GOOD);
         var mins = ((s.lastLogTs != null ? s.lastLogTs : Store.now()) - s.startTs) / 60;
-        text(dc, w / 2, h * 0.2, Graphics.FONT_SMALL, s.split.toUpper() + " done", PIN);
-        text(dc, w / 2, h * 0.38, Graphics.FONT_MEDIUM, s.done.size().format("%d") + " sets · " + mins.format("%d") + " min", Graphics.COLOR_WHITE);
+        text(dc, w / 2, h * 0.16, Graphics.FONT_TINY, s.split.toUpper(), ACCENT);
+        text(dc, w / 2, h * 0.26, Graphics.FONT_MEDIUM, "DONE", TXT);
         var kc = s.calories();
-        text(dc, w / 2, h * 0.5, Graphics.FONT_SMALL, kc == null ? "" : kc.format("%d") + " kcal", DUST);
-        text(dc, w / 2, h * 0.6, Graphics.FONT_SMALL, s.bests.size().format("%d") + " PR" + (s.bests.size() == 1 ? "" : "s"), PIN);
-        text(dc, w / 2, h * 0.75, Graphics.FONT_XTINY, Net.lastStatus, DUST);
+        var prs = s.bests.size();
+        var cells = [[mins.format("%d"), "MIN"], [s.done.size().format("%d"), "SETS"],
+                     [kc == null ? "--" : kc.format("%d"), "KCAL"], [prs.format("%d"), prs == 1 ? "PR" : "PRS"]];
+        for (var i = 0; i < 4; i++) {
+            var cx = w / 2 + (i % 2 == 0 ? -1 : 1) * w * 0.17;
+            var cy = h * (i < 2 ? 0.42 : 0.62);
+            text(dc, cx, cy, Graphics.FONT_NUMBER_MILD, cells[i][0] as String, i == 3 && prs > 0 ? GOOD : TXT);
+            text(dc, cx, cy + h * 0.075, Graphics.FONT_XTINY, cells[i][1] as String, MUTED);
+        }
+        text(dc, w / 2, h * 0.83, Graphics.FONT_XTINY,
+             Net.lastStatus.equals("synced") ? "summary sent to phone" : Net.lastStatus, MUTED);
     }
 }
 
@@ -314,12 +454,17 @@ class CardioView extends WatchUi.View {
         c.sample();
         var w = dc.getWidth(), h = dc.getHeight();
         var i = c.info();
-        text(dc, w / 2, h * 0.2, Graphics.FONT_SMALL, c.type, STEEL);
-        text(dc, w / 2, h * 0.42, Graphics.FONT_NUMBER_HOT, mmss(Store.now() - c.startTs), Graphics.COLOR_WHITE);
+        var t = Store.now() - c.startTs;
+        ring(dc, t / 1800.0, ACCENT);   // a lap of the ring = 30 minutes
+        text(dc, w / 2, h * 0.2, Graphics.FONT_SMALL, c.type, ACCENT);
+        text(dc, w / 2, h * 0.43, Graphics.FONT_NUMBER_HOT, mmss(t), TXT);
         var hr = (i == null || i.currentHeartRate == null) ? "--" : i.currentHeartRate.format("%d");
         var kc = (i == null || i.calories == null) ? "--" : i.calories.format("%d");
-        text(dc, w / 2, h * 0.6, Graphics.FONT_SMALL, "HR " + hr + " · " + kc + " kcal", DUST);
-        text(dc, w / 2, h * 0.8, Graphics.FONT_XTINY, "START to finish", DUST);
+        text(dc, w * 0.36, h * 0.61, Graphics.FONT_NUMBER_MILD, hr, TXT);
+        text(dc, w * 0.36, h * 0.69, Graphics.FONT_XTINY, "HR", MUTED);
+        text(dc, w * 0.64, h * 0.61, Graphics.FONT_NUMBER_MILD, kc, TXT);
+        text(dc, w * 0.64, h * 0.69, Graphics.FONT_XTINY, "KCAL", MUTED);
+        pill(dc, w / 2, h * 0.84, w * 0.42, h * 0.13, TRACK, "FINISH", TXT, Graphics.FONT_TINY);
     }
 }
 
@@ -358,11 +503,19 @@ class WaterGlance extends WatchUi.GlanceView {
     function onUpdate(dc as Graphics.Dc) as Void {
         var b = Store.boot();
         var goal = b == null ? 128 : (b["set"] as Dictionary)["wg"];
-        var nx = b == null ? "" : " · next " + (b["nx"] as String).toUpper();
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(0, dc.getHeight() * 0.3, Graphics.FONT_GLANCE, "LIFT LOG" + nx, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(0x7FA8C9, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(0, dc.getHeight() * 0.72, Graphics.FONT_GLANCE, "Water " + Store.water().format("%d") + "/" + goal.format("%d") + " oz",
+        var nx = b == null ? "" : "  ·  next " + (b["nx"] as String).toUpper();
+        var oz = Store.water();
+        var gw = dc.getWidth(), gh = dc.getHeight();
+        dc.setColor(0x3DA9FC, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(0, gh * 0.22, Graphics.FONT_GLANCE, "LIFT LOG" + nx, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(0xF5F7FA, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(0, gh * 0.55, Graphics.FONT_GLANCE, oz.format("%d") + " / " + goal.format("%d") + " oz",
             Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        var frac = goal > 0 ? oz.toFloat() / goal : 0.0;
+        if (frac > 1) { frac = 1.0; }
+        dc.setColor(0x232A33, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(0, gh * 0.82, gw * 0.9, 6, 3);
+        dc.setColor(frac >= 1 ? 0x2CDA94 : 0x3DA9FC, Graphics.COLOR_TRANSPARENT);
+        if (frac > 0) { dc.fillRoundedRectangle(0, gh * 0.82, gw * 0.9 * frac, 6, 3); }
     }
 }
