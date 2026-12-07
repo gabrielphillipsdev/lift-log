@@ -166,6 +166,11 @@ async def sync(req: Request, u=Depends(user)):
         db.run("INSERT OR REPLACE INTO bodyweight(id,user_id,date,lb,ts) VALUES(?,?,?,?,?)",
                (w["id"], uid, w.get("date") or day_of(ts), float(w["lb"]), ts))
         n["bodyweight"] += 1
+    for e in b.get("errors", []):
+        db.run("INSERT OR IGNORE INTO client_errors(id,user_id,ts,source,place,message,version) VALUES(?,?,?,?,?,?,?)",
+               (e["id"], uid, int(e.get("ts") or time.time()), e.get("source", "watch"), str(e.get("where", ""))[:120],
+                str(e.get("msg", ""))[:500], str(e.get("v", ""))[:20]))
+        n["errors"] += 1
     for d in b.get("deleted_sets", []):
         db.run("DELETE FROM sets WHERE id=? AND user_id=?", (d, uid))
         n["deleted"] += 1
@@ -272,6 +277,12 @@ async def post_food(req: Request, u=Depends(user)):
                (u["id"], d, str(m.get("meal", "day")).lower(), num(m.get("kcal")), num(m.get("protein")),
                 num(m.get("carbs")), num(m.get("fat"))))
     return {"saved": len(meals), "date": d}
+
+
+@app.get("/api/errors")
+def get_errors(limit: int = 50, u=Depends(user)):
+    """Problems the watch app reported on its last syncs, newest first (for troubleshooting remotely)."""
+    return db.q("SELECT ts, source, place, message, version FROM client_errors WHERE user_id=? ORDER BY ts DESC LIMIT ?", (u["id"], limit))
 
 
 # ---------------------------------------------------------------- history + export

@@ -89,3 +89,20 @@ module Store {
         enqueue("water", {"id" => newId(), "ts" => now(), "oz" => oz});
     }
 }
+
+// Problems get queued like any other record and reach the server on the next sync,
+// so a beta install can be troubleshot without plugging the watch in.
+module Report {
+    const VERSION = "0.1.0";
+
+    function error(where as String, e) as Void {
+        var msg = "";
+        if (e instanceof Lang.Exception) {
+            msg = (e as Lang.Exception).getErrorMessage();
+            if (msg == null) { msg = "exception"; }
+        } else if (e != null) {
+            msg = e.toString();
+        }
+        Store.enqueue("errors", {"id" => Store.newId(), "ts" => Store.now(), "where" => where, "msg" => msg, "v" => VERSION});
+    }
+}

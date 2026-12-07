@@ -27,9 +27,17 @@ class LiftLogApp extends Application.AppBase {
     }
 
     function tick() as Void {
-        if (gSession != null) { (gSession as LiftSession).tick(); }
-        if (gDayMenu != null) { (gDayMenu as DayMenu).refreshTitle(); }
+        try {
+            if (gSession != null) { (gSession as LiftSession).tick(); }
+            if (gDayMenu != null) { (gDayMenu as DayMenu).refreshTitle(); }
+        } catch (e) {
+            Report.error("tick", e);
+        }
         WatchUi.requestUpdate();
+    }
+
+    function onSettingsChanged() as Void {
+        Net.sync();
     }
 
     function getInitialView() {

@@ -23,6 +23,11 @@ module Net {
 
     function sync() as Void {
         if (busy) { return; }
+        var tok = Application.Properties.getValue("token");
+        if (tok == null || (tok as String).length() < 10) {
+            lastStatus = "add token in Connect IQ app";
+            return;
+        }
         busy = true;
         var q = Store.get("queue") as Dictionary?;
         if (q == null || Store.queueCount() == 0) {
@@ -37,6 +42,15 @@ module Net {
     }
 
     function onSynced(code as Number, data as Dictionary or String or Null) as Void {
+        try {
+            handleSynced(code);
+        } catch (e) {
+            busy = false;
+            Report.error("onSynced", e);
+        }
+    }
+
+    function handleSynced(code as Number) as Void {
         if (code == 200) {
             // drop only what was sent; anything logged while uploading stays queued
             var q = Store.get("queue") as Dictionary?;
@@ -76,6 +90,10 @@ module Net {
 
     function onBoot(code as Number, data as Dictionary or String or Null) as Void {
         busy = false;
+        if (code != 200 && code != -104 && code != -2 && code != 401) {
+            // -104 / -2 = phone not connected; anything else is worth knowing about
+            Report.error("boot http", code.format("%d"));
+        }
         if (code == 200 && data instanceof Dictionary) {
             Store.put("boot", data);
             // the server total already includes every upload that succeeded

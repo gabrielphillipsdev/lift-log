@@ -11,15 +11,15 @@ keygen)
   echo "prd-dkr01 public key: $(cat /etc/pve/liftlog-dkr.pub)";;
 up)
   EDGEPUB=$(cat /etc/pve/liftlog-edge.pub)
-  # Only the VPS (10.99.0.1) may reach the Lift Log container port over the tunnel; everything else on wg0 is dropped.
+  # Only the VPS (10.99.0.1) may reach host port 8090 (matched on the original port: other containers also listen on 8080 inside) over the tunnel; everything else on wg0 is dropped.
   { echo 'umask 077; cat > /etc/wireguard/wg0.conf <<"WGEOF"'; cat <<EOF
 [Interface]
 Address = $IP/32
 PostUp = wg set %i private-key /etc/wireguard/edge.key
 PostUp = iptables -I INPUT -i %i -j DROP; iptables -I INPUT -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-PostUp = iptables -I DOCKER-USER -i %i -j DROP; iptables -I DOCKER-USER -i %i -s 10.99.0.1 -p tcp --dport 8080 -j RETURN; iptables -I DOCKER-USER -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+PostUp = iptables -I DOCKER-USER -i %i -j DROP; iptables -I DOCKER-USER -i %i -s 10.99.0.1 -p tcp -m conntrack --ctorigdstport 8090 -j RETURN; iptables -I DOCKER-USER -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 PostDown = iptables -D INPUT -i %i -j DROP; iptables -D INPUT -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-PostDown = iptables -D DOCKER-USER -i %i -j DROP; iptables -D DOCKER-USER -i %i -s 10.99.0.1 -p tcp --dport 8080 -j RETURN; iptables -D DOCKER-USER -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+PostDown = iptables -D DOCKER-USER -i %i -j DROP; iptables -D DOCKER-USER -i %i -s 10.99.0.1 -p tcp -m conntrack --ctorigdstport 8090 -j RETURN; iptables -D DOCKER-USER -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 
 # inf-edge01 (Vultr) - only the VPS's tunnel address is routed here
 [Peer]

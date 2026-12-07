@@ -346,7 +346,12 @@ class TagsDelegate extends WatchUi.Menu2InputDelegate {
             var out = [];
             var ks = chosen.keys();
             for (var i = 0; i < ks.size(); i++) { if (chosen[ks[i]] == true) { out.add(tags[ks[i] as Number]); } }
-            var pr = s.logSet(e, w, r, rir, out);
+            var pr = false;
+            try {
+                pr = s.logSet(e, w, r, rir, out);
+            } catch (ex) {
+                Report.error("logSet " + (e["i"] as String), ex);
+            }
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
             WatchUi.showToast(pr ? "PR!" : "Logged", null);
             Net.sync();

@@ -1,3 +1,5 @@
 <strings>
     <string id="AppName">Lift Log</string>
+    <string id="TokenTitle">Lift Log token</string>
+    <string id="UrlTitle">Server address</string>
 </strings>

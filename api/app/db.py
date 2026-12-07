@@ -73,6 +73,10 @@ CREATE TABLE IF NOT EXISTS daily(
   source TEXT NOT NULL DEFAULT 'garmin',
   PRIMARY KEY(user_id, date)
 );
+CREATE TABLE IF NOT EXISTS client_errors(
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, ts INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'watch', place TEXT, message TEXT, version TEXT
+);
 CREATE TABLE IF NOT EXISTS food(
   user_id INTEGER NOT NULL, date TEXT NOT NULL, meal TEXT NOT NULL,
   kcal REAL, protein REAL, carbs REAL, fat REAL,
