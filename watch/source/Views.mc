@@ -309,8 +309,8 @@ class CardioView extends WatchUi.View {
 
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
+        if (gCardio == null) { return; }
         var c = gCardio as CardioSession;
-        if (c == null) { return; }
         c.sample();
         var w = dc.getWidth(), h = dc.getHeight();
         var i = c.info();
