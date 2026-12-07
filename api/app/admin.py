@@ -4,6 +4,7 @@
   python -m app.admin new-token <name>         replace a user's token, print it once
   python -m app.admin seed-gabe <name>         load the Dec 7 2026 program + starting sets
   python -m app.admin seed-blank <name>        load the same program with no history
+  python -m app.admin backup [dir]             nightly copy of the database, keeps 30 days
   python -m app.admin tri13 <name>             Dec 7: cable lying extension becomes the slot-13 primary
 """
 import secrets
@@ -86,6 +87,24 @@ def seed(name, with_sets):
     print(f"seeded {len(PROGRAM)} exercises for {name}" + (" with starting sets" if with_sets else ""))
 
 
+def backup(folder):
+    import glob, os, sqlite3, time
+    folder = folder or "/data/backups"
+    os.makedirs(folder, exist_ok=True)
+    dest = os.path.join(folder, time.strftime("liftlog-%Y%m%d-%H%M.db"))
+    db.backup(dest)
+    # prove it restores: open the copy and count what matters
+    c = sqlite3.connect(dest)
+    ok = c.execute("PRAGMA integrity_check").fetchone()[0]
+    n = {t: c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("users", "exercises", "sets", "sessions")}
+    c.close()
+    for old in sorted(glob.glob(os.path.join(folder, "liftlog-*.db")))[:-30]:
+        os.remove(old)
+    print(f"backup {dest}: integrity {ok}, rows {n}")
+    if ok != "ok":
+        sys.exit(1)
+
+
 def tri13(name):
     """Slot 13 becomes the cuffed cable lying extension; skull crushers and history stay as swap 2."""
     u = db.one("SELECT id FROM users WHERE name=?", (name,))
@@ -104,4 +123,4 @@ def tri13(name):
 if __name__ == "__main__":
     cmd, arg = (sys.argv[1:3] + [None, None])[:2]
     {"add-user": add_user, "new-token": new_token,
-     "tri13": tri13, "seed-gabe": lambda n: seed(n, True), "seed-blank": lambda n: seed(n, False)}.get(cmd, lambda n: print(__doc__))(arg)
+     "tri13": tri13, "backup": backup, "seed-gabe": lambda n: seed(n, True), "seed-blank": lambda n: seed(n, False)}.get(cmd, lambda n: print(__doc__))(arg)

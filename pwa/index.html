@@ -13,8 +13,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--floor:#000000;--rack:#111418;--rack-2:#1a1f26;--edge:#232a33;--chalk:#f5f7fa;--dust:#7d8590;--dust-dim:#535a64;
---pin:#3da9fc;--pin-dim:rgba(61,169,252,.14);--steel:#a78bfa;--good:#2cda94;--pr:#2cda94;--warn:#ff6b5b;
+:root{--floor:#000000;--rack:#111418;--rack-2:#1a1f26;--edge:#232a33;--chalk:#ffffff;--dust:#8a8f98;--dust-dim:#5a6069;
+--pin:#3da9fc;--pin-dim:rgba(61,169,252,.14);--steel:#c9d1d9;--good:#3da9fc;--pr:#3da9fc;--warn:#f5a524;--deep:#1e4f73;
 --mono:ui-monospace,"SF Mono","Roboto Mono",Menlo,Consolas,monospace;--ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
@@ -43,7 +43,7 @@ main{padding:0 0 24px}
 .stat .sm{font-family:var(--mono);font-size:11px;color:var(--dust);margin-top:2px}
 .bar{height:8px;border-radius:8px;background:var(--rack-2);overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;background:var(--pin)}
-.bar.good i{background:var(--good)}
+.bar.good i{background:var(--chalk)}
 .kv{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:12.5px;padding:6px 0;border-top:1px solid var(--edge)}
 .kv:first-of-type{border-top:0}
 .kv .k{color:var(--dust);font-family:var(--ui)}
@@ -57,7 +57,7 @@ main{padding:0 0 24px}
 .pin{flex:none;font-size:9px;font-weight:800;letter-spacing:.1em;color:#00131f;background:var(--pin);padding:4px 7px;border-radius:20px}
 .pin.warn{background:var(--warn)}
 .star{color:var(--pin);margin-right:4px}
-.check{flex:none;color:var(--good);font-family:var(--mono);font-size:18px}
+.check{flex:none;color:var(--pin);font-family:var(--mono);font-size:18px}
 .srcw{font-size:9px;color:var(--dust);border:1px solid var(--edge);border-radius:10px;padding:1px 6px;margin-left:6px;vertical-align:middle}
 .slip{background:var(--rack);border-top:2px solid var(--pin);padding:16px}
 .slip .lbl{color:var(--dust)}
@@ -77,10 +77,10 @@ main{padding:0 0 24px}
 .logbtn{flex:1;background:var(--pin);color:#00131f;padding:16px;border-radius:12px;font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
 .ghost{padding:16px 18px;border-radius:12px;border:1px solid var(--edge);color:var(--dust);font-size:13px;font-weight:700;text-transform:uppercase}
 .hint{margin-top:10px;font-size:12.5px;color:var(--dust)}
-.warnbox{background:rgba(255,107,91,.1);border:1px solid rgba(255,107,91,.5);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:var(--chalk)}
+.warnbox{background:rgba(245,165,36,.1);border:1px solid rgba(245,165,36,.5);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:var(--chalk)}
 .infobox{background:var(--pin-dim);border:1px solid rgba(61,169,252,.5);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px}
 .warnbox button,.infobox button{margin-top:8px;margin-right:6px;padding:9px 13px;border-radius:20px;background:var(--rack-2);border:1px solid var(--edge);color:var(--chalk);font-size:12px;font-weight:700}
-.warnbox button.pri{background:var(--warn);color:#1a0300;border-color:var(--warn)}
+.warnbox button.pri{background:var(--warn);color:#1a1000;border-color:var(--warn)}
 select,.txtin{width:100%;padding:12px;border-radius:12px;border:1px solid var(--edge);background:var(--rack-2);color:var(--chalk)}
 .wide{width:100%;padding:14px;border-radius:12px;background:var(--rack-2);border:1px solid var(--edge);color:var(--chalk);font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-top:8px}
 .wide.pin-b{background:var(--pin);color:#00131f;border-color:var(--pin)}
@@ -139,7 +139,8 @@ let P = null;            // program payload
 let tab = "today", split = null, openEx = null, draft = {}, progEx = null, dirtyProgram = null;
 let swapChoice = {};     // slot key -> exercise id chosen for today
 let restStart = null, restTarget = 120, restTimer = null;
-let overlay = null;      // {kind:"dups", date} | {kind:"summary", id, data} shown instead of the tab
+let overlay = null;
+let liveOverride = null; // watch session id the user chose to log on the phone anyway (watch died)      // {kind:"dups", date} | {kind:"summary", id, data} shown instead of the tab
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = w => w == null ? "—" : (Number.isInteger(+w) ? String(+w) : String(+w));
@@ -315,18 +316,21 @@ function renderLog() {
     }
     return null;
   };
-  let html = `<div class="split">${["upper", "lower"].map(s => `<button data-split="${s}" aria-selected="${s === split}">${s}</button>`).join("")}</div>`;
+  const live = D.live_watch, locked = live && liveOverride !== live.id;
+  let html = locked ? `<div class="pad" style="padding-bottom:0"><div class="infobox">⌚ <b>${esc((live.split || "").toUpperCase())}</b> is running on your watch, so log there. Sets show up here as they sync.<br><button id="liveOverride">Watch died, log here</button></div></div>` : "";
+  html += `<div class="split">${["upper", "lower"].map(s => `<button data-split="${s}" aria-selected="${s === split}">${s}</button>`).join("")}</div>`;
   html += slots.map((sl, i) => {
     const ex = pick(sl), stx = statById(ex.id) || {}, last = stx.last, isOpen = openEx === ex.id, did = done[ex.id];
     let row = `<div class="row"><button class="rowbtn" data-ex="${ex.id}"><span class="idx">${String(i + 1).padStart(2, "0")}</span>
       <span class="rowmid"><div class="rowname">${ex.star ? '<span class="star">★</span>' : ""}${esc(ex.name)}${sl.length > 1 ? ` <span class="src">${ex.rank ? "swap " + (ex.rank + 1) : ""}</span>` : ""}</div>
       <div class="rowsub">${did && did.weight != null ? `today <b>${fmt(did.weight)} × ${did.reps}</b> @${did.rir ?? "–"}<span class="srcw">${did.source === "watch" ? "⌚ watch" : "phone"}</span>` : last ? `last <b>${fmt(last.weight)} × ${last.reps}</b> @${last.rir ?? "–"} · ${sd(last.date)} · ${esc(stx.target?.text || "")}` : "no history · " + esc(stx.target?.text || "")}</div></span>
       ${did ? `<span class="check">✓</span>` : stx.stalled ? `<span class="pin warn">STALL</span>` : stx.target?.ready ? `<span class="pin">+${fmt(ex.step)}</span>` : ""}</button>`;
-    if (isOpen) row += slip(ex, sl, stx, starPending(ex));
+    if (isOpen && !locked) row += slip(ex, sl, stx, starPending(ex));
     return row + `</div>`;
   }).join("");
   if (Object.keys(done).length) html += `<div class="pad"><button class="wide pin-b" id="sumBtn">Session summary</button></div>`;
   $("#view").innerHTML = html;
+  if ($("#liveOverride")) $("#liveOverride").onclick = () => { liveOverride = live.id; toast("Phone logging on for this session"); render(); };
   if ($("#sumBtn")) $("#sumBtn").onclick = async () => { await flush(); await refresh(); const t = (D.sessions || []).filter(x => x.date === todayStr()); const pickS = t.find(x => x.sets) || t.slice(-1)[0]; if (pickS) openOverlay({kind: "summary", id: pickS.id}); else toast("Still syncing — try again in a sec"); };
   document.querySelectorAll(".split button").forEach(b => b.onclick = () => { split = b.dataset.split; openEx = null; render(); });
   document.querySelectorAll(".rowbtn").forEach(b => b.onclick = () => { openEx = openEx === b.dataset.ex ? null : b.dataset.ex; draft = {}; render(); });
@@ -367,7 +371,7 @@ function bindSlip() {
     let s = session();
     if (!s) { s = {id: uid(), date: todayStr(), split, start: nowS(), done: {}}; enqueue("sessions", {id: s.id, kind: "lift", split, start_ts: s.start, source: "pwa"}); }
     const end = nowS();
-    enqueue("sets", {id: uid(), session_id: s.id, ex_id: ex.id, start_ts: end - 45, end_ts: end, weight: draft.w, reps: draft.r, rir: draft.rir, tags: draft.tags, source: "pwa"});
+    enqueue("sets", {id: uid(), session_id: s.id, ex_id: ex.id, start_ts: end - 45, end_ts: end, weight: draft.w, reps: draft.r, rir: draft.rir, tags: draft.tags, source: "pwa", pos: Object.keys(doneToday()).length + 1});
     s.done[ex.id] = true; s.end = end; localStorage.setItem(SESSION_KEY, JSON.stringify(s));
     enqueue("sessions", {id: s.id, kind: "lift", split: s.split, start_ts: s.start, end_ts: end, source: "pwa"});
     const stx = statById(ex.id); if (stx && e1rm(draft.w, draft.r, draft.rir) > stx.best) toast("PR! e1RM " + e1rm(draft.w, draft.r, draft.rir)); else toast("Logged");
@@ -499,7 +503,7 @@ function renderSummary() {
   h += `<div class="stats">${tile("Time", m.minutes != null ? m.minutes + "m" : "—")}${tile("Sets", m.sets.length)}${tile("PRs", m.prs, m.prs ? "nice" : "")}</div>
     <div class="stats">${tile("Calories", m.kcal != null ? Math.round(m.kcal) : "—", "Garmin")}${tile("Avg HR", m.avg_hr != null ? Math.round(m.avg_hr) : "—", m.max_hr ? "max " + Math.round(m.max_hr) : "")}${tile("Avg rest", m.avg_rest_s != null ? mmss(m.avg_rest_s) : "—", m.wait_min ? m.wait_min + "m waiting" : "")}</div>
     <div class="card"><h3>Sets · ${m.volume.toLocaleString()} lb moved</h3>
-    ${m.sets.map(x => `<div class="kv"><span>${x.pr ? '<span class="pin" style="background:var(--pr);margin-right:6px">PR</span>' : ""}${esc(x.name)}</span><span><b>${fmt(x.weight)} × ${x.reps}</b> @${x.rir ?? "–"}</span></div>`).join("") || `<div class="empty">No sets</div>`}</div></div>`;
+    ${m.sets.map(x => `<div class="kv"><span>${x.pr ? '<span class="pin" style="margin-right:6px">🏆 PR</span>' : ""}${esc(x.name)}</span><span><b>${fmt(x.weight)} × ${x.reps}</b> @${x.rir ?? "–"}</span></div>`).join("") || `<div class="empty">No sets</div>`}</div></div>`;
   $("#view").innerHTML = h;
   $("#ovBack").onclick = closeOverlay;
   if ($("#sumFix")) $("#sumFix").onclick = () => openOverlay({kind: "dups", date: m.date});
@@ -558,7 +562,8 @@ function renderSettings() {
    <div class="card"><h3>Notifications</h3><p style="font-size:13px;color:var(--dust);margin:0 0 4px">Your lift summary when you finish on the watch, and a heads-up if a set got logged on both the watch and the phone.</p>
     <div id="pushBox" class="hint">Checking…</div></div>
    <div class="card"><h3>Food from MyFitnessPal</h3><p style="font-size:13px;color:var(--dust);margin:0">An iOS Shortcut posts the day's meals from Apple Health to <code>${location.origin}/api/food</code> with header <code>Authorization: Bearer &lt;token&gt;</code>. Body: <code>{"date":"YYYY-MM-DD","meals":[{"meal":"Breakfast","kcal":0,"protein":0,"carbs":0,"fat":0}]}</code></p></div>
-   <div class="card"><h3>Data</h3><button class="wide" id="csvBtn">Export everything as CSV</button><button class="wide" id="syncBtn">Sync now</button><button class="wide" id="outBtn" style="color:var(--warn)">Sign out of this device</button></div>
+   <div class="card"><h3>Data</h3><button class="wide" id="csvBtn">Export everything as CSV</button><button class="wide" id="syncBtn">Sync now</button><button class="wide" id="outBtn" style="color:var(--warn)">Sign out of this device</button>
+    <button class="wide" id="rotBtn">Lost a device? Make a new token</button><div id="rotOut"></div></div>
   </div>`;
   document.querySelectorAll("[data-i]").forEach(el => el.onchange = () => {
     const e = exs[+el.dataset.i], f = el.dataset.f;
@@ -578,11 +583,20 @@ function renderSettings() {
     const box = $("#pushBox"); if (!box) return;
     if (stt === "unsupported") box.innerHTML = "Open Lift Log from its Home Screen icon (not Safari) to turn these on.";
     else if (stt === "denied") box.innerHTML = "Blocked. Turn on in iOS Settings → Notifications → Lift Log.";
-    else if (stt === "on") { box.innerHTML = `<span style="color:var(--good)">On for this phone.</span><button class="wide" id="pushTest">Send a test</button>`; $("#pushTest").onclick = () => api("/api/push/test", {method: "POST"}).then(() => toast("Sent")); }
+    else if (stt === "on") { box.innerHTML = `<span style="color:var(--pin)">On for this phone.</span><button class="wide" id="pushTest">Send a test</button>`; $("#pushTest").onclick = () => api("/api/push/test", {method: "POST"}).then(() => toast("Sent")); }
     else { box.innerHTML = `<button class="wide pin-b" id="pushOn">Turn on notifications</button>`; $("#pushOn").onclick = enablePush; }
   });
   $("#csvBtn").onclick = async () => { const t = await api("/api/export.csv"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], {type: "text/csv"})); a.download = "liftlog-" + todayStr() + ".csv"; a.click(); };
   $("#syncBtn").onclick = () => { flush(); refresh(); };
+  $("#rotBtn").onclick = async () => {
+    if (!confirm("Make a new token? The watch (and any other device) stops syncing until you paste the new one into it.")) return;
+    try {
+      const {token: t} = await api("/api/token/rotate", {method: "POST"});
+      token = t; localStorage.setItem(TOKEN_KEY, t);
+      $("#rotOut").innerHTML = `<div class="infobox" style="margin-top:10px">New token (save it in Bitwarden, then paste it into the Lift Log settings in the Connect IQ app):<br><code id="newTok">${esc(t)}</code><br><button id="copyTok">Copy</button></div>`;
+      $("#copyTok").onclick = () => navigator.clipboard.writeText(t).then(() => toast("Copied"));
+    } catch (e) { toast("Couldn't rotate: " + e.message); }
+  };
   $("#outBtn").onclick = () => { if (confirm("Sign out? Queued, unsynced logs stay on this device.")) logout(); };
 }
 

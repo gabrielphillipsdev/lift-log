@@ -133,8 +133,8 @@ def ex_names(uid):
 
 # ---------------------------------------------------------------- duplicates + summaries
 def duplicates(uid, since=None, dates=None):
-    """Exercises logged more than once on a day. The program is one working set per exercise, so two
-    sets of the same lift on the same day almost always means it was logged on the watch AND the phone."""
+    """The same exercise logged on the same day from both the watch and the phone, which almost always
+    means one set entered twice."""
     sql = "SELECT * FROM sets WHERE user_id=?"
     args = [uid]
     if dates:
@@ -150,7 +150,8 @@ def duplicates(uid, since=None, dates=None):
     names = ex_names(uid)
     out = []
     for (d, ex), rows in sorted(groups.items()):
-        if len(rows) > 1 and (d, ex) not in ok:
+        # only the watch + phone case: back-off or redone sets logged on one device are real sets
+        if len({r["source"] for r in rows if r["source"] != "seed"}) > 1 and (d, ex) not in ok:
             out.append({"date": d, "ex_id": ex, "name": names.get(ex, ex),
                         "sets": [{k: r[k] for k in ("id", "weight", "reps", "rir", "source", "end_ts", "tags")} for r in rows]})
     return out
@@ -254,12 +255,12 @@ async def sync(req: Request, u=Depends(user)):
         tags = s.get("tags", "")
         if isinstance(tags, list):
             tags = "|".join(tags)
-        db.run("""INSERT INTO sets(id,user_id,session_id,ex_id,date,start_ts,end_ts,weight,reps,rir,hr_start,tags,note,source)
-                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        db.run("""INSERT INTO sets(id,user_id,session_id,ex_id,date,start_ts,end_ts,weight,reps,rir,hr_start,tags,note,source,pos)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                   ON CONFLICT(id) DO UPDATE SET weight=excluded.weight, reps=excluded.reps, rir=excluded.rir, tags=excluded.tags,
                   note=excluded.note, ex_id=excluded.ex_id""",
                (s["id"], uid, s.get("session_id"), s["ex_id"], d, s.get("start_ts"), s.get("end_ts"), float(s["weight"]),
-                int(s["reps"]), s.get("rir"), s.get("hr_start"), tags, s.get("note", ""), s.get("source", "watch")))
+                int(s["reps"]), s.get("rir"), s.get("hr_start"), tags, s.get("note", ""), s.get("source", "watch"), s.get("pos")))
         n["sets"] += 1
         dates.add(d)
     for w in b.get("waits", []):
@@ -280,7 +281,7 @@ async def sync(req: Request, u=Depends(user)):
                 str(e.get("msg", ""))[:500], str(e.get("v", ""))[:20]))
         n["errors"] += 1
     for d in b.get("deleted_sets", []):
-        db.run("DELETE FROM sets WHERE id=? AND user_id=?", (d, uid))
+        db.run("DELETE FROM sets WHERE id=? AND user_id=?", (d["id"] if isinstance(d, dict) else d, uid))
         n["deleted"] += 1
     try:
         notify_after_sync(uid, dates, ended)
@@ -312,6 +313,28 @@ async def push_unsubscribe(req: Request, u=Depends(user)):
 def push_test(u=Depends(user)):
     push.send(u["id"], "Lift Log", "Notifications are on.", "/")
     return {"ok": True}
+
+
+def live_watch(uid):
+    """A watch session that's still running (no end, something logged or started in the last 90 min)."""
+    cut = int(time.time()) - 90 * 60
+    s = db.one("""SELECT id, split, start_ts FROM sessions WHERE user_id=? AND kind='lift' AND source='watch' AND end_ts IS NULL
+                  AND start_ts>=? ORDER BY start_ts DESC LIMIT 1""", (uid, int(time.time()) - 4 * 3600))
+    if not s:
+        return None
+    last = db.one("SELECT MAX(end_ts) AS t FROM sets WHERE user_id=? AND session_id=?", (uid, s["id"]))["t"]
+    if max(last or 0, s["start_ts"]) < cut:
+        return None
+    return {"id": s["id"], "split": s["split"], "start_ts": s["start_ts"], "last_ts": last}
+
+
+@app.post("/api/token/rotate")
+def rotate_token(u=Depends(user)):
+    """Lost a device? Make a new token: every device using the old one stops syncing."""
+    import secrets
+    tok = secrets.token_urlsafe(32)
+    db.run("UPDATE users SET token_hash=? WHERE id=?", (hash_token(tok), u["id"]))
+    return {"token": tok}
 
 
 @app.get("/api/dups")
@@ -642,6 +665,7 @@ def dashboard(days: int = 120, u=Depends(user)):
         "protein_hit": protein_hit, "water_streak": streak,
         "tags": {"counts": tag_counts.most_common(), "by_ex": {t: c.most_common(5) for t, c in tag_ex.items()}},
         "calendar": {"lift": lift_dates, "cardio": sorted({c["date"] for c in cardio})},
+        "live_watch": live_watch(uid),
         "today_sets": [{k: s[k] for k in ("id", "ex_id", "weight", "reps", "rir", "source", "end_ts", "session_id")}
                        for s in sorted((s for s in sets if s["date"] == tdy), key=lambda x: x["end_ts"] or 0)],
         "dups": duplicates(uid, since=(td - timedelta(days=30)).isoformat()),

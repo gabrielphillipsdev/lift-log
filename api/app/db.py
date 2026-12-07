@@ -102,7 +102,23 @@ def conn():
             _conn.execute("PRAGMA journal_mode=WAL")
             _conn.execute("PRAGMA foreign_keys=ON")
             _conn.executescript(SCHEMA)
+            migrate(_conn)
         return _conn
+
+
+def migrate(c):
+    """Columns added after the first deploy (CREATE TABLE IF NOT EXISTS won't add them)."""
+    cols = {r[1] for r in c.execute("PRAGMA table_info(sets)")}
+    if "pos" not in cols:
+        c.execute("ALTER TABLE sets ADD COLUMN pos INTEGER")  # order within the session (lifts get done out of order)
+
+
+def backup(dest):
+    """Consistent online copy (safe while the API is writing)."""
+    with _lock:
+        out = sqlite3.connect(dest)
+        conn().backup(out)
+        out.close()
 
 
 def q(sql, args=()):

@@ -30,9 +30,9 @@ class LiftLogApp extends Application.AppBase {
     function tick() as Void {
         try {
             if (gSession != null) { (gSession as LiftSession).tick(); }
-            // pull in anything logged on the phone while a session is running
+            // every 3 min (sets also sync right after logging); easy on the battery
             ticks += 1;
-            if (gSession != null && ticks % 45 == 0 && !(gSession as LiftSession).inSet) { Net.sync(); }
+            if (gSession != null && ticks % 180 == 0 && !(gSession as LiftSession).inSet) { Net.sync(); }
         } catch (e) {
             Report.error("tick", e);
         }

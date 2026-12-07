@@ -45,7 +45,7 @@ class RowItem extends WatchUi.CustomMenuItem {
         var cx = w * 0.17, cy = h / 2, r = h * 0.14;
         if (r > 13) { r = 13; }
         if (mark == :done) {
-            dc.setColor(GOOD, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(ACCENT, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(cx, cy, r);
             dc.setColor(INK, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(3);
@@ -56,7 +56,7 @@ class RowItem extends WatchUi.CustomMenuItem {
             dc.setColor(color, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(cx, cy, r * 0.6);
         } else {
-            dc.setColor(mark == :star ? ACCENT : (mark == :stall ? WARN : TRACK), Graphics.COLOR_TRANSPARENT);
+            dc.setColor(mark == :star ? ACCENT : (mark == :stall ? AMBER : TRACK), Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(3);
             dc.drawCircle(cx, cy, r);
             dc.setPenWidth(1);
@@ -69,7 +69,7 @@ class RowItem extends WatchUi.CustomMenuItem {
         dc.setColor(mark == :done && !foc ? MUTED : TXT, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, hasSub ? cy - h * 0.16 : cy, lf, clip(dc, label, lf, maxW), LEFT);
         if (hasSub) {
-            dc.setColor(mark == :stall ? WARN : ACCENT, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(mark == :stall ? AMBER : ACCENT, Graphics.COLOR_TRANSPARENT);
             dc.drawText(x, cy + h * 0.19, Graphics.FONT_XTINY, clip(dc, sub as String, Graphics.FONT_XTINY, maxW), LEFT);
         }
     }
@@ -84,7 +84,7 @@ class MainTitle extends WatchUi.Drawable {
         text(dc, w / 2, h * 0.5, Graphics.FONT_TINY, "LIFT LOG", ACCENT);
         var dd = b == null || b["dd"] == null ? 0 : b["dd"] as Number;
         text(dc, w / 2, h * 0.82, Graphics.FONT_XTINY,
-             dd > 0 ? dd.format("%d") + " double-logged" : Net.lastStatus, dd > 0 ? WARN : MUTED);
+             dd > 0 ? dd.format("%d") + " double-logged" : Net.lastStatus, dd > 0 ? AMBER : MUTED);
     }
 }
 
@@ -102,9 +102,9 @@ class MainMenu extends WatchUi.CustomMenu {
         var other = nx.equals("upper") ? "lower" : "upper";
         var saved = Store.get("sess") as Dictionary?;
         if (gSession != null) {
-            addItem(new RowItem(:resume, "Back to session", (gSession as LiftSession).split.toUpper(), :dot, GOOD));
+            addItem(new RowItem(:resume, "Back to session", (gSession as LiftSession).split.toUpper(), :dot, ACCENT));
         } else if (saved != null && (saved["d"] as String).equals(Store.today())) {
-            addItem(new RowItem(:restore, "Resume " + (saved["split"] as String).toUpper(), "earlier today", :dot, GOOD));
+            addItem(new RowItem(:restore, "Resume " + (saved["split"] as String).toUpper(), "earlier today", :dot, ACCENT));
         }
         addItem(new RowItem(nx.equals("upper") ? :upper : :lower, "Start " + nx.toUpper(), "up next", :dot, ACCENT));
         addItem(new RowItem(other.equals("upper") ? :upper : :lower, "Start " + other.toUpper(), "override", :dot, TRACK));
@@ -206,8 +206,14 @@ class DayTitle extends WatchUi.Drawable {
         }
         var lb = s.leaveByDelta();
         var late = lb != null && (lb as Number) < 0;
+        var q = Store.queueCount();
+        if (q > 0 && !Net.lastStatus.equals("synced")) {
+            // sets that haven't reached the server yet (phone in a locker, Garmin Connect asleep)
+            text(dc, w / 2, h * 0.8, Graphics.FONT_XTINY, q.format("%d") + " not synced yet", AMBER);
+            return;
+        }
         if (lb != null) { t = t + " · " + ((lb as Number) >= 0 ? "+" : "") + (lb as Number).format("%d"); }
-        text(dc, w / 2, h * 0.8, Graphics.FONT_XTINY, t, late ? WARN : MUTED);
+        text(dc, w / 2, h * 0.8, Graphics.FONT_XTINY, t, late ? AMBER : MUTED);
     }
 }
 
@@ -222,6 +228,11 @@ class DayItem extends RowItem {
     function refresh() as Void {
         var e = s.pick(v);
         label = e["n"] as String;
+        if (s.skipped[e["i"]] != null) {
+            mark = :todo;
+            sub = "skipped today";
+            return;
+        }
         var d = s.done[e["i"]];
         if (d != null) {
             var a = d as Array;
@@ -233,6 +244,20 @@ class DayItem extends RowItem {
         var t = e["tt"] as String;
         var flag = e["sx"] == true ? "  STALL" : (e["up"] == true ? "  +" + fmtW(e["st"]) : "");
         sub = t + flag;
+    }
+}
+
+class UndoItem extends RowItem {
+    var s;
+
+    function initialize(sess) {
+        RowItem.initialize(:undo, "Undo last set", null, :dot, TRACK);
+        s = sess;
+    }
+
+    function refresh() as Void {
+        var l = s.lastSet;
+        sub = l == null ? "nothing to undo" : (l as Dictionary)["label"];
     }
 }
 
@@ -252,6 +277,7 @@ class DayMenu extends WatchUi.CustomMenu {
         for (var i = 0; i < slots.size(); i++) {
             addItem(new DayItem(s, slots[i] as Array, i));
         }
+        addItem(new UndoItem(s));
         addItem(new RowItem(:finish, "FINISH", null, :action, ACCENT));
     }
 
@@ -279,6 +305,12 @@ class DayDelegate extends WatchUi.Menu2InputDelegate {
         var id = item.getId();
         if (id == :finish) {
             WatchUi.pushView(new ConfirmMenu("Finish session?", "Finish & save"), new FinishConfirm(), WatchUi.SLIDE_UP);
+            return;
+        }
+        if (id == :undo) {
+            if (m.s.lastSet == null) { return; }
+            WatchUi.pushView(new ConfirmMenu("Undo " + ((m.s.lastSet as Dictionary)["label"] as String) + "?", "Undo it"),
+                             new UndoConfirm(m.s), WatchUi.SLIDE_UP);
             return;
         }
         var v = m.slots[id as Number] as Array;
@@ -314,6 +346,49 @@ class FinishConfirm extends WatchUi.Menu2InputDelegate {
         gSession = null;
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);            // the confirm menu
         WatchUi.switchToView(new SummaryView(s), new SummaryDelegate(), WatchUi.SLIDE_UP);  // replaces the day list
+    }
+
+    function onBack() as Void { WatchUi.popView(WatchUi.SLIDE_DOWN); }
+}
+
+class UndoConfirm extends WatchUi.Menu2InputDelegate {
+    var s;
+
+    function initialize(sess) { Menu2InputDelegate.initialize(); s = sess; }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        if (item.getId() == :yes) { s.undoLast(); WatchUi.showToast("Undone", null); Net.sync(); }
+    }
+
+    function onBack() as Void { WatchUi.popView(WatchUi.SLIDE_DOWN); }
+}
+
+// swipe up on the GO screen
+class OptionsMenu extends WatchUi.Menu2 {
+    function initialize(canSwap as Boolean) {
+        Menu2.initialize({:title => "Options"});
+        if (canSwap) { addItem(new WatchUi.MenuItem("Swap exercise", null, :swap, {})); }
+        addItem(new WatchUi.MenuItem("Skip today", "counts as done", :skip, {}));
+        addItem(new WatchUi.MenuItem("Back", null, :back, {}));
+    }
+}
+
+class OptionsDelegate extends WatchUi.Menu2InputDelegate {
+    var s; var e; var variants;
+
+    function initialize(sess, ex, v) { Menu2InputDelegate.initialize(); s = sess; e = ex; variants = v; }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);            // this menu
+        if (id == :skip) {
+            s.skip(e);
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);            // the GO screen, back to the list
+            WatchUi.showToast("Skipped", null);
+        } else if (id == :swap) {
+            WatchUi.switchToView(new SwapMenu(variants), new SwapDelegate(s, variants), WatchUi.SLIDE_LEFT);
+        }
     }
 
     function onBack() as Void { WatchUi.popView(WatchUi.SLIDE_DOWN); }
@@ -512,8 +587,22 @@ module Flow {
         }
     }
 
-    // after GO -> in-set -> weight -> reps -> RIR tile (logs) or tags
+    // planned reps: one more than last time at the same load, the bottom of the range after a weight jump
+    function plannedReps(e as Dictionary) as Number {
+        var lo = e["l"] == null ? e["lo"] : (e["up"] == true ? e["lo"] : ((e["l"] as Array)[1] as Number) + 1);
+        if (lo > e["hi"]) { lo = e["hi"]; }
+        return lo as Number;
+    }
+
+    // after DONE: "75 x 7 as planned?" -> RIR tile logs it. CHANGE opens the steppers.
     function enterWeight(s, e as Dictionary) as Void {
+        var w = e["tw"] != null ? e["tw"].toFloat() : 0.0;
+        if (w <= 0) { stepWeight(s, e); return; }
+        var r = plannedReps(e);
+        WatchUi.switchToView(new PlanView(e, w, r), new PlanDelegate(s, e, w, r), WatchUi.SLIDE_LEFT);
+    }
+
+    function stepWeight(s, e as Dictionary) as Void {
         var w = e["tw"] != null ? e["tw"].toFloat() : 0.0;
         var step = (e["st"] as Float).toFloat();
         var v = new StepperView("Weight", w, step > 0 ? step : 1.0, 0.0, 2000.0, (step * 10).toNumber() % 10 == 0 ? 0 : 1);
@@ -544,8 +633,7 @@ class EntryStep {
 
     function done(v as Float) as Void {
         if (stage == 0) {
-            var lo = e["l"] == null ? e["lo"] : (e["up"] == true ? e["lo"] : ((e["l"] as Array)[1] as Number) + 1);
-            if (lo > e["hi"] && e["st"] != 0) { lo = e["hi"]; }
+            var lo = Flow.plannedReps(e);
             var rv = new StepperView("Reps", lo.toFloat(), 1.0, 0.0, 100.0, 0);
             rv.hint = fmtW(v) + "  ·  range " + e["lo"].format("%d") + "-" + e["hi"].format("%d");
             WatchUi.switchToView(rv, new StepperDelegate(new EntryStep(s, e, 1, v, null).method(:done)), WatchUi.SLIDE_LEFT);

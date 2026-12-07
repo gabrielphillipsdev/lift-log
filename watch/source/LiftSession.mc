@@ -32,6 +32,8 @@ class LiftSession {
     var hrMax = 0;
     var bests as Dictionary = {};    // exId -> best e1RM seen this session
     var warmupDone as Dictionary = {};
+    var skipped as Dictionary = {};  // exId -> true (counts as done for the checklist, nothing sent)
+    var lastSet = null;              // {"id", "ex", "label"} for undo
 
     var warmupTs = null;             // when the last warm-up set finished
 
@@ -48,6 +50,7 @@ class LiftSession {
             chosen = d["chosen"];
             lastLogTs = d["last"];
             lastExId = d["lastEx"];
+            if (d["skip"] != null) { skipped = d["skip"]; }
             var ks = done.keys();
             for (var i = 0; i < ks.size(); i++) {
                 var e = ex(ks[i]);
@@ -134,7 +137,8 @@ class LiftSession {
 
     function slotDone(variants as Array) as Boolean {
         for (var i = 0; i < variants.size(); i++) {
-            if (done[(variants[i] as Dictionary)["i"]] != null) { return true; }
+            var k = (variants[i] as Dictionary)["i"];
+            if (done[k] != null || skipped[k] != null) { return true; }
         }
         return false;
     }
@@ -192,11 +196,9 @@ class LiftSession {
         return info == null ? null : info.currentHeartRate;
     }
 
+    // rest time decides; wrist HR mid-lift is too noisy to gate on, so it's shown as info only
     function isReady(e as Dictionary) as Boolean {
-        if (restElapsed() < restTarget(e)) { return false; }
-        var t = e["hr"];
-        var hr = heartRate();
-        return t == null || hr == null || hr <= t;
+        return restElapsed() >= restTarget(e);
     }
 
     // ---------------------------------------------------------------- pace
@@ -252,10 +254,13 @@ class LiftSession {
     function logSet(e as Dictionary, w as Float, r as Number, rir as Number, tags as Array) as Boolean {
         var end = Store.now();
         var st = inSet ? setStartTs : end - (e["ds"] as Number);
+        var sid = Store.newId();
         Store.enqueue("sets", {
-            "id" => Store.newId(), "session_id" => id, "ex_id" => e["i"], "start_ts" => st, "end_ts" => end,
-            "weight" => w, "reps" => r, "rir" => rir, "hr_start" => setHr, "tags" => tags, "source" => "watch"
+            "id" => sid, "session_id" => id, "ex_id" => e["i"], "start_ts" => st, "end_ts" => end,
+            "weight" => w, "reps" => r, "rir" => rir, "hr_start" => setHr, "tags" => tags, "source" => "watch",
+            "pos" => done.size() + 1
         });
+        lastSet = {"id" => sid, "ex" => e["i"], "label" => (e["n"] as String) + " " + fmtW(w) + "x" + r.format("%d")};
         done[e["i"]] = [w, r, rir];
         var m = e["m"] as Array;
         for (var i = 0; i < m.size(); i++) { trained[m[i]] = true; }
@@ -290,6 +295,22 @@ class LiftSession {
         readyBuzzed = false;
         idleBuzzed = false;
         selected = e["i"];
+    }
+
+    function undoLast() as Void {
+        if (lastSet == null) { return; }
+        var l = lastSet as Dictionary;
+        Store.enqueue("deleted_sets", {"id" => l["id"]});
+        done.remove(l["ex"]);
+        bests.remove(l["ex"]);
+        lastSet = null;
+        save();
+    }
+
+    function skip(e as Dictionary) as Void {
+        skipped[e["i"]] = true;
+        selected = null;
+        save();
     }
 
     function swap(e as Dictionary) as Void {
@@ -377,7 +398,7 @@ class LiftSession {
 
     function save() as Void {
         Store.put("sess", {"id" => id, "split" => split, "start" => startTs, "done" => done, "chosen" => chosen,
-                           "last" => lastLogTs, "lastEx" => lastExId, "d" => Store.today()});
+                           "last" => lastLogTs, "lastEx" => lastExId, "skip" => skipped, "d" => Store.today()});
     }
 
     // ---------------------------------------------------------------- utils

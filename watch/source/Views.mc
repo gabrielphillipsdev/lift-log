@@ -7,15 +7,16 @@ import Toybox.System;
 import Toybox.WatchUi;
 
 // ---------------------------------------------------------------- palette (matches the phone app)
+// one accent; amber only when something needs fixing. No red/green.
 const BG = 0x000000;
 const CARD = 0x111418;
-const TRACK = 0x232A33;
-const ACCENT = 0x3DA9FC;   // electric blue
-const GOOD = 0x2CDA94;     // ready / PR green
-const TXT = 0xF5F7FA;
-const MUTED = 0x7D8590;
-const WARN = 0xFF6B5B;
-const INK = 0x00131F;      // text on blue/green fills
+const TRACK = 0x1A1F26;
+const ACCENT = 0x3DA9FC;   // electric blue: "go now", targets, PRs
+const DIM = 0x1E4F73;      // resting ring
+const TXT = 0xFFFFFF;
+const MUTED = 0x8A8F98;
+const AMBER = 0xF5A524;    // needs attention: unsynced sets, double-logged
+const INK = 0x00131F;      // text on blue fills
 const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 const LEFT = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
 
@@ -146,6 +147,52 @@ class StepperDelegate extends WatchUi.BehaviorDelegate {
     function onPreviousPage() as Boolean { view().bump(1); return true; }
 }
 
+// ==================================================================== "75 x 7 as planned?" one tap when you hit the target
+class PlanView extends WatchUi.View {
+    var e; var w; var r;
+
+    function initialize(ex, weight, reps) {
+        View.initialize();
+        e = ex; w = weight; r = reps;
+    }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        clear(dc);
+        var sw = dc.getWidth(), sh = dc.getHeight();
+        text(dc, sw / 2, sh * 0.2, Graphics.FONT_TINY, "AS PLANNED?", MUTED);
+        text(dc, sw / 2, sh * 0.42, Graphics.FONT_LARGE, fmtW(w) + " x " + r.format("%d"), TXT);
+        pill(dc, sw / 2, sh * 0.62, sw * 0.5, sh * 0.15, ACCENT, "YES", INK, Graphics.FONT_MEDIUM);
+        pill(dc, sw / 2, sh * 0.82, sw * 0.36, sh * 0.11, TRACK, "CHANGE", TXT, Graphics.FONT_TINY);
+    }
+}
+
+class PlanDelegate extends WatchUi.BehaviorDelegate {
+    var s; var e; var w; var r;
+
+    function initialize(sess, ex, weight, reps) {
+        BehaviorDelegate.initialize();
+        s = sess; e = ex; w = weight; r = reps;
+    }
+
+    function yes() as Boolean {
+        WatchUi.switchToView(new RirView(e, w, r), new RirDelegate(s, e, w, r), WatchUi.SLIDE_LEFT);
+        return true;
+    }
+
+    function change() as Boolean {
+        Flow.stepWeight(s, e);
+        return true;
+    }
+
+    function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        var sh = System.getDeviceSettings().screenHeight;
+        return evt.getCoordinates()[1] > sh * 0.73 ? change() : yes();
+    }
+
+    function onSelect() as Boolean { return yes(); }
+    function onNextPage() as Boolean { return change(); }
+}
+
 // ==================================================================== RIR: four big tiles, a tap logs the set
 class RirView extends WatchUi.View {
     var e; var w; var r;
@@ -226,30 +273,33 @@ class GoView extends WatchUi.View {
         var el = s.restElapsed();
         var first = s.lastLogTs == null;
         var ready = first || s.isReady(e);
-        ring(dc, first ? 1.0 : (target > 0 ? el.toFloat() / target : 1.0), ready ? GOOD : ACCENT);
+        // dim ring fills while resting; solid blue when it's time
+        ring(dc, ready ? 1.0 : (target > 0 ? el.toFloat() / target : 1.0), ready ? ACCENT : DIM);
 
-        if (variants.size() > 1) { text(dc, w / 2, h * 0.14, Graphics.FONT_XTINY, "SWAP  " + variants.size().format("%d"), ACCENT); }
+        if (variants.size() > 1) { text(dc, w / 2, h * 0.12, Graphics.FONT_XTINY, "SWAP", ACCENT); }
         var name = (e["fs"] == 1 ? "* " : "") + (e["n"] as String);
-        text(dc, w / 2, h * 0.24, fit(dc, name, [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY], w * 0.74), name, TXT);
-        var d = s.done[e["i"]];
-        var sub;
-        var subColor = MUTED;
-        if (d != null) {
-            sub = "LOGGED " + fmtW((d as Array)[0]) + "x" + ((d as Array)[1] as Number).format("%d");
-            subColor = WARN;
-        } else {
-            var last = e["l"] == null ? "new" : fmtW((e["l"] as Array)[0]) + "x" + ((e["l"] as Array)[1] as Number).format("%d");
-            sub = last + "  >  " + (e["tt"] as String);
-        }
-        text(dc, w / 2, h * 0.33, fit(dc, sub, [Graphics.FONT_TINY, Graphics.FONT_XTINY], w * 0.78), sub, subColor);
+        var nf = fit(dc, name, [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY], w * 0.7);
+        text(dc, w / 2, h * 0.21, nf, clip(dc, name, nf, w * 0.72), TXT);
 
-        text(dc, w / 2, h * 0.5, Graphics.FONT_NUMBER_MEDIUM, first ? "GO" : mmss(el), ready ? GOOD : TXT);
-        text(dc, w / 2, h * 0.615, Graphics.FONT_XTINY, first ? "first set" : (ready ? "READY" : "rest " + mmss(target)), ready ? GOOD : MUTED);
+        // the target is the number that matters most, so it's the biggest thing up top
+        var d = s.done[e["i"]];
+        if (d != null) {
+            text(dc, w / 2, h * 0.33, Graphics.FONT_MEDIUM, fmtW((d as Array)[0]) + " x " + ((d as Array)[1] as Number).format("%d"), AMBER);
+            text(dc, w / 2, h * 0.42, Graphics.FONT_XTINY, "already logged today", AMBER);
+        } else {
+            var tt = e["tt"] as String;
+            text(dc, w / 2, h * 0.33, fit(dc, tt, [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL], w * 0.78), tt, ACCENT);
+            var last = e["l"] == null ? "first time" : "last " + fmtW((e["l"] as Array)[0]) + " x " + ((e["l"] as Array)[1] as Number).format("%d");
+            text(dc, w / 2, h * 0.42, Graphics.FONT_XTINY, last, MUTED);
+        }
+
+        text(dc, w / 2, h * 0.555, Graphics.FONT_NUMBER_MEDIUM, first ? "--" : mmss(el), TXT);
+        text(dc, w / 2, h * 0.655, Graphics.FONT_XTINY, first ? "first set" : (ready ? "READY" : "rest " + mmss(target)), ready ? ACCENT : MUTED);
         var hr = s.heartRate();
         var ht = e["hr"];
-        var hrOk = ht == null || hr == null || hr <= ht;
-        text(dc, w / 2, h * 0.69, Graphics.FONT_TINY, hrLine(hr, ht), hrOk ? TXT : WARN);
-        pill(dc, w / 2, h * 0.835, w * 0.46, h * 0.15, ready ? GOOD : ACCENT, "GO", INK, Graphics.FONT_MEDIUM);
+        var hrOk = ht != null && hr != null && hr <= ht;
+        text(dc, w / 2, h * 0.725, Graphics.FONT_XTINY, hrLine(hr, ht), hrOk ? TXT : MUTED);
+        pill(dc, w / 2, h * 0.855, w * 0.4, h * 0.13, ready ? ACCENT : TRACK, "GO", ready ? INK : TXT, Graphics.FONT_MEDIUM);
     }
 }
 
@@ -263,7 +313,7 @@ class GoDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(evt as WatchUi.ClickEvent) as Boolean {
         var h = System.getDeviceSettings().screenHeight;
-        if (evt.getCoordinates()[1] < h * 0.3 && variants.size() > 1) {
+        if (evt.getCoordinates()[1] < h * 0.27 && variants.size() > 1) {
             WatchUi.switchToView(new SwapMenu(variants), new SwapDelegate(s, variants), WatchUi.SLIDE_LEFT);
             return true;
         }
@@ -272,6 +322,12 @@ class GoDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean { return start(); }
+
+    // swipe up: skip today / swap
+    function onNextPage() as Boolean {
+        WatchUi.pushView(new OptionsMenu(variants.size() > 1), new OptionsDelegate(s, e, variants), WatchUi.SLIDE_UP);
+        return true;
+    }
 
     function start() as Boolean {
         s.go(e);
@@ -387,7 +443,7 @@ class SummaryView extends WatchUi.View {
         clear(dc);
         var w = dc.getWidth(), h = dc.getHeight();
         var total = s.slots().size();
-        ring(dc, total > 0 ? s.doneCount().toFloat() / total : 1.0, GOOD);
+        ring(dc, total > 0 ? s.doneCount().toFloat() / total : 1.0, ACCENT);
         var mins = ((s.lastLogTs != null ? s.lastLogTs : Store.now()) - s.startTs) / 60;
         text(dc, w / 2, h * 0.16, Graphics.FONT_TINY, s.split.toUpper(), ACCENT);
         text(dc, w / 2, h * 0.26, Graphics.FONT_MEDIUM, "DONE", TXT);
@@ -398,7 +454,7 @@ class SummaryView extends WatchUi.View {
         for (var i = 0; i < 4; i++) {
             var cx = w / 2 + (i % 2 == 0 ? -1 : 1) * w * 0.17;
             var cy = h * (i < 2 ? 0.4 : 0.62);
-            text(dc, cx, cy, Graphics.FONT_NUMBER_MILD, cells[i][0] as String, i == 3 && prs > 0 ? GOOD : TXT);
+            text(dc, cx, cy, Graphics.FONT_NUMBER_MILD, cells[i][0] as String, i == 3 && prs > 0 ? ACCENT : TXT);
             text(dc, cx, cy + h * 0.095, Graphics.FONT_XTINY, cells[i][1] as String, MUTED);
         }
         text(dc, w / 2, h * 0.86, Graphics.FONT_XTINY,
