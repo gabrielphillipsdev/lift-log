@@ -604,10 +604,29 @@ module Flow {
 
     function stepWeight(s, e as Dictionary) as Void {
         var w = e["tw"] != null ? e["tw"].toFloat() : 0.0;
-        var step = (e["st"] as Float).toFloat();
+        var step = e["st"] == null ? 5.0 : (e["st"] as Float).toFloat();
         var v = new StepperView("Weight", w, step > 0 ? step : 1.0, 0.0, 2000.0, (step * 10).toNumber() % 10 == 0 ? 0 : 1);
         v.hint = e["n"] as String;
         WatchUi.switchToView(v, new StepperDelegate(new EntryStep(s, e, 0, null, null).method(:done)), WatchUi.SLIDE_LEFT);
+    }
+
+    // edit just one number from the plan screen, then land back on it
+    function editWeight(s, e as Dictionary, w, r) as Void {
+        var step = e["st"] == null ? 5.0 : (e["st"] as Float).toFloat();
+        if (step <= 0) { step = 1.0; }
+        var v = new StepperView("Weight", (w == null ? 0.0 : w).toFloat(), step, 0.0, 2000.0, (step * 10).toNumber() % 10 == 0 ? 0 : 1);
+        v.hint = e["n"] as String;
+        var d = new StepperDelegate(new PlanEdit(s, e, w, r, 0).method(:done));
+        d.backCb = new PlanEdit(s, e, w, r, 0).method(:back);
+        WatchUi.switchToView(v, d, WatchUi.SLIDE_LEFT);
+    }
+
+    function editReps(s, e as Dictionary, w, r) as Void {
+        var v = new StepperView("Reps", r.toFloat(), 1.0, 0.0, 100.0, 0);
+        v.hint = "range " + e["lo"].format("%d") + "-" + e["hi"].format("%d");
+        var d = new StepperDelegate(new PlanEdit(s, e, w, r, 1).method(:done));
+        d.backCb = new PlanEdit(s, e, w, r, 1).method(:back);
+        WatchUi.switchToView(v, d, WatchUi.SLIDE_LEFT);
     }
 
     function log(s, e as Dictionary, w, r, rir, tags as Array) as Void {
@@ -620,6 +639,24 @@ module Flow {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         WatchUi.showToast(pr ? "PR!" : "Logged", null);
         Net.sync();
+    }
+}
+
+// one-number edit from the plan screen: OK keeps the new value, BACK keeps the old one
+class PlanEdit {
+    var s; var e; var w; var r; var which;
+
+    function initialize(sess, ex, weight, reps, wh) {
+        s = sess; e = ex; w = weight; r = reps; which = wh;
+    }
+
+    function done(v as Float) as Void {
+        if (which == 0) { w = v; } else { r = v.toNumber(); }
+        back();
+    }
+
+    function back() as Void {
+        WatchUi.switchToView(new PlanView(e, w, r), new PlanDelegate(s, e, w, r), WatchUi.SLIDE_RIGHT);
     }
 }
 
