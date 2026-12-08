@@ -97,6 +97,42 @@ function hrLine(hr, target) as String {
     return s;
 }
 
+// ==================================================================== input
+// The Vivoactive 5 turns every screen tap into a SELECT behavior with no position, so with a
+// BehaviorDelegate a tap anywhere acted like the START button. The flow screens use a plain
+// InputDelegate instead: taps arrive with real coordinates (onTap), START/BACK come in as keys,
+// swipes as swipes.
+class FlowDelegate extends WatchUi.InputDelegate {
+    function initialize() { InputDelegate.initialize(); }
+
+    function onKey(evt as WatchUi.KeyEvent) as Boolean {
+        var k = evt.getKey();
+        if (k == WatchUi.KEY_ENTER) { return start(); }
+        if (k == WatchUi.KEY_ESC) {
+            if (!back()) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
+            return true;
+        }
+        return false;
+    }
+
+    function onSwipe(evt as WatchUi.SwipeEvent) as Boolean {
+        var d = evt.getDirection();
+        if (d == WatchUi.SWIPE_UP) { return nextPage(); }
+        if (d == WatchUi.SWIPE_DOWN) { return previousPage(); }
+        if (d == WatchUi.SWIPE_RIGHT) {
+            if (!back()) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
+            return true;
+        }
+        return true;
+    }
+
+    // overridden per screen
+    function start() as Boolean { return true; }
+    function back() as Boolean { return false; }      // false = just leave this screen
+    function nextPage() as Boolean { return true; }
+    function previousPage() as Boolean { return true; }
+}
+
 // ==================================================================== number stepper: tap left = minus, right = plus, middle or bottom = OK
 class StepperView extends WatchUi.View {
     var title; var value; var step; var minV; var maxV; var dec; var hint = null;
@@ -132,16 +168,16 @@ class StepperView extends WatchUi.View {
     }
 }
 
-class StepperDelegate extends WatchUi.BehaviorDelegate {
+class StepperDelegate extends FlowDelegate {
     var cb;
     var backCb = null;   // optional: BACK returns to the previous screen instead of dropping the set
 
     function initialize(callback) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         cb = callback;
     }
 
-    function onBack() as Boolean {
+    function back() as Boolean {
         if (backCb == null) { return false; }
         backCb.invoke();
         return true;
@@ -163,14 +199,14 @@ class StepperDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    function onSelect() as Boolean {
+    function start() as Boolean {
         cb.invoke(view().value);
         return true;
     }
 
     // swipe up = more, swipe down = less
-    function onNextPage() as Boolean { view().bump(1); return true; }
-    function onPreviousPage() as Boolean { view().bump(-1); return true; }
+    function nextPage() as Boolean { view().bump(1); return true; }
+    function previousPage() as Boolean { view().bump(-1); return true; }
 }
 
 // ==================================================================== "75 x 7 as planned?" one tap when you hit the target
@@ -208,11 +244,11 @@ class PlanView extends WatchUi.View {
     }
 }
 
-class PlanDelegate extends WatchUi.BehaviorDelegate {
+class PlanDelegate extends FlowDelegate {
     var s; var e; var w; var r;
 
     function initialize(sess, ex, weight, reps) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex; w = weight; r = reps;
     }
 
@@ -234,11 +270,13 @@ class PlanDelegate extends WatchUi.BehaviorDelegate {
     }
 
     // START button = YES; swipe up = change the weight
-    function onSelect() as Boolean { return yes(); }
-    function onNextPage() as Boolean { Flow.editWeight(s, e, w, r); return true; }
+    function start() as Boolean {
+        return yes();
+    }
+    function nextPage() as Boolean { Flow.editWeight(s, e, w, r); return true; }
 
     // BACK cancels the set instead of leaving it half-open
-    function onBack() as Boolean {
+    function back() as Boolean {
         s.inSet = false;
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         return true;
@@ -281,11 +319,11 @@ class RirView extends WatchUi.View {
     function onShow() as Void { armGuard(); }
 }
 
-class RirDelegate extends WatchUi.BehaviorDelegate {
+class RirDelegate extends FlowDelegate {
     var s; var e; var w; var r;
 
     function initialize(sess, ex, weight, reps) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex; w = weight; r = reps;
     }
 
@@ -303,11 +341,13 @@ class RirDelegate extends WatchUi.BehaviorDelegate {
     }
 
     // START button: log with the program's target RIR
-    function onSelect() as Boolean { Flow.log(s, e, w, r, e["ri"] as Number, []); return true; }
-    function onNextPage() as Boolean { return tags(); }
+    function start() as Boolean {
+        Flow.log(s, e, w, r, e["ri"] as Number, []); return true;
+    }
+    function nextPage() as Boolean { return tags(); }
 
     // BACK goes back to the weight/reps screen so a mistake can still be fixed
-    function onBack() as Boolean {
+    function back() as Boolean {
         WatchUi.switchToView(new PlanView(e, w, r), new PlanDelegate(s, e, w, r), WatchUi.SLIDE_RIGHT);
         return true;
     }
@@ -366,11 +406,11 @@ class GoView extends WatchUi.View {
     function onShow() as Void { armGuard(); }
 }
 
-class GoDelegate extends WatchUi.BehaviorDelegate {
+class GoDelegate extends FlowDelegate {
     var s; var e; var variants;
 
     function initialize(sess, ex, v) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex; variants = v;
     }
 
@@ -385,14 +425,13 @@ class GoDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    function onSelect() as Boolean { return start(); }
-
     // swipe up: skip today / swap
-    function onNextPage() as Boolean {
+    function nextPage() as Boolean {
         WatchUi.pushView(new OptionsMenu(variants.size() > 1), new OptionsDelegate(s, e, variants), WatchUi.SLIDE_UP);
         return true;
     }
 
+    // START button or the GO pill
     function start() as Boolean {
         s.go(e);
         WatchUi.switchToView(new InSetView(s, e), new InSetDelegate(s, e), WatchUi.SLIDE_UP);
@@ -426,11 +465,11 @@ class InSetView extends WatchUi.View {
     function onShow() as Void { armGuard(); }
 }
 
-class InSetDelegate extends WatchUi.BehaviorDelegate {
+class InSetDelegate extends FlowDelegate {
     var s; var e;
 
     function initialize(sess, ex) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex;
     }
 
@@ -441,9 +480,11 @@ class InSetDelegate extends WatchUi.BehaviorDelegate {
         if (evt.getCoordinates()[1] > h * 0.72) { Flow.enterWeight(s, e); }
         return true;
     }
-    function onSelect() as Boolean { Flow.enterWeight(s, e); return true; }
+    function start() as Boolean {
+        Flow.enterWeight(s, e); return true;
+    }
 
-    function onBack() as Boolean {
+    function back() as Boolean {
         // cancel the set (e.g. tapped GO by mistake)
         s.inSet = false;
         WatchUi.popView(WatchUi.SLIDE_DOWN);
@@ -486,11 +527,11 @@ class WarmupView extends WatchUi.View {
     function onShow() as Void { armGuard(); }
 }
 
-class WarmupDelegate extends WatchUi.BehaviorDelegate {
+class WarmupDelegate extends FlowDelegate {
     var s; var e; var variants;
 
     function initialize(sess, ex, v) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex; variants = v;
     }
 
@@ -505,7 +546,9 @@ class WarmupDelegate extends WatchUi.BehaviorDelegate {
         var h = System.getDeviceSettings().screenHeight;
         return evt.getCoordinates()[1] > h * 0.70 ? finish() : true;
     }
-    function onSelect() as Boolean { return finish(); }
+    function start() as Boolean {
+        return finish();
+    }
 }
 
 // ==================================================================== after the session
@@ -540,9 +583,11 @@ class SummaryView extends WatchUi.View {
     }
 }
 
-class SummaryDelegate extends WatchUi.BehaviorDelegate {
-    function initialize() { BehaviorDelegate.initialize(); }
-    function onSelect() as Boolean { WatchUi.popView(WatchUi.SLIDE_DOWN); return true; }
+class SummaryDelegate extends FlowDelegate {
+    function initialize() { FlowDelegate.initialize(); }
+    function start() as Boolean {
+        WatchUi.popView(WatchUi.SLIDE_DOWN); return true;
+    }
     function onTap(evt as WatchUi.ClickEvent) as Boolean { WatchUi.popView(WatchUi.SLIDE_DOWN); return true; }
 }
 
@@ -610,15 +655,24 @@ class CardioView extends WatchUi.View {
     }
 }
 
-class CardioDelegate extends WatchUi.BehaviorDelegate {
-    function initialize() { BehaviorDelegate.initialize(); }
+class CardioDelegate extends FlowDelegate {
+    function initialize() { FlowDelegate.initialize(); }
 
-    function onSelect() as Boolean {
+    function confirm() as Boolean {
         WatchUi.pushView(new ConfirmMenu("Finish cardio?", "Finish & save"), new CardioConfirm(), WatchUi.SLIDE_UP);
         return true;
     }
 
-    function onBack() as Boolean { return true; }  // don't lose the recording by accident
+    // START or the FINISH pill; a sweaty wrist brushing the screen does nothing
+    function start() as Boolean {
+        return confirm();
+    }
+    function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        var h = System.getDeviceSettings().screenHeight;
+        return evt.getCoordinates()[1] > h * 0.76 ? confirm() : true;
+    }
+
+    function back() as Boolean { return true; }  // don't lose the recording by accident
 }
 
 class CardioConfirm extends WatchUi.Menu2InputDelegate {

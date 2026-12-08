@@ -140,7 +140,9 @@ class MainDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :resume) {
             openDay();
         } else if (id == :restore) {
-            var saved = Store.get("sess") as Dictionary;
+            // the row can be stale (session already finished): nothing to resume then
+            var saved = Store.get("sess") as Dictionary?;
+            if (saved == null) { WatchUi.showToast("Session already finished", null); return; }
             gSession = new LiftSession(saved["split"], saved);
             openDay();
         } else if (id == :cardio) {
