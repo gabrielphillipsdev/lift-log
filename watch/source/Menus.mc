@@ -134,6 +134,20 @@ class MainDelegate extends WatchUi.Menu2InputDelegate {
             Net.sync();
             return;
         }
+        // A lift is already recording (backed out of the list between sets): any lift row just
+        // goes back to it -- creating a second recording session crashes the app.
+        if (gSession != null && (id == :upper || id == :lower || id == :restore || id == :resume)) {
+            openDay();
+            return;
+        }
+        if (gSession != null && id == :cardio) {
+            WatchUi.showToast("Finish the lift first", null);
+            return;
+        }
+        if (gCardio != null && (id == :upper || id == :lower || id == :restore)) {
+            WatchUi.showToast("Finish cardio first", null);
+            return;
+        }
         if (id == :upper || id == :lower) {
             gSession = new LiftSession(id == :upper ? "upper" : "lower", null);
             openDay();
