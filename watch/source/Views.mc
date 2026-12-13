@@ -253,7 +253,7 @@ class PlanDelegate extends FlowDelegate {
     }
 
     function yes() as Boolean {
-        WatchUi.switchToView(new RirView(e, w, r), new RirDelegate(s, e, w, r), WatchUi.SLIDE_LEFT);
+        showRir(s, e, w, r, null, WatchUi.SLIDE_LEFT);
         return true;
     }
 
@@ -283,48 +283,65 @@ class PlanDelegate extends FlowDelegate {
     }
 }
 
-// ==================================================================== RIR: four big tiles, a tap logs the set
-class RirView extends WatchUi.View {
-    var e; var w; var r;
+// ==================================================================== RIR: tap a tile to pick, then LOG
+// A tap only highlights; nothing is logged until LOG (or the START button). The program's target
+// RIR starts out picked, so the usual case is still one tap on LOG.
+function showRir(s, e as Dictionary, w, r, sel, transition) as Void {
+    var v = new RirView(e, w, r, sel);
+    WatchUi.switchToView(v, new RirDelegate(s, e, w, r, v), transition);
+}
 
-    function initialize(ex, weight, reps) {
+class RirView extends WatchUi.View {
+    var e; var w; var r; var sel;
+
+    function initialize(ex, weight, reps, picked) {
         View.initialize();
         e = ex; w = weight; r = reps;
+        sel = picked != null ? picked : e["ri"];
+        if (sel == null || sel < 0) { sel = 0; }
+        if (sel > 3) { sel = 3; }
+    }
+
+    function pick(i as Number) as Void {
+        sel = i;
+        WatchUi.requestUpdate();
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var sw = dc.getWidth(), sh = dc.getHeight();
-        text(dc, sw / 2, sh * 0.13, Graphics.FONT_SMALL, "RIR", ACCENT);
-        text(dc, sw / 2, sh * 0.23, Graphics.FONT_XTINY, fmtW(w) + " x " + r.format("%d") + " · tap logs", MUTED);
-        var target = e["ri"] as Number;
         var labels = ["0", "1", "2", "3+"];
-        var tw = sw * 0.29, th = sh * 0.22;
+        text(dc, sw / 2, sh * 0.11, Graphics.FONT_SMALL, "RIR", ACCENT);
+        text(dc, sw / 2, sh * 0.195, Graphics.FONT_XTINY, fmtW(w) + " x " + r.format("%d") + " · pick, then LOG", MUTED);
+        var target = e["ri"];
+        var tw = sw * 0.29, th = sh * 0.19;
         for (var i = 0; i < 4; i++) {
-            var c = [sw / 2 + (i % 2 == 0 ? -1 : 1) * sw * 0.155, sh * (i < 2 ? 0.42 : 0.68)];
-            var on = i == target;
+            var c = [sw / 2 + (i % 2 == 0 ? -1 : 1) * sw * 0.155, sh * (i < 2 ? 0.38 : 0.595)];
+            var on = i == sel;
             dc.setColor(on ? ACCENT : CARD, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(c[0] - tw / 2, c[1] - th / 2, tw, th, 18);
             if (!on) {
-                dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(2);
+                // the plan's target keeps a blue outline so you can see what you were aiming for
+                dc.setColor(i == target ? DIM : TRACK, Graphics.COLOR_TRANSPARENT);
+                dc.setPenWidth(i == target ? 3 : 2);
                 dc.drawRoundedRectangle(c[0] - tw / 2, c[1] - th / 2, tw, th, 18);
                 dc.setPenWidth(1);
             }
             text(dc, c[0], c[1], Graphics.FONT_NUMBER_MILD, labels[i], on ? INK : TXT);
         }
-        text(dc, sw / 2, sh * 0.89, Graphics.FONT_XTINY, "+ TAGS", MUTED);
+        pill(dc, sw / 2, sh * 0.80, sw * 0.46, sh * 0.13, ACCENT, "LOG @ " + labels[sel], INK, Graphics.FONT_SMALL);
+        text(dc, sw / 2, sh * 0.925, Graphics.FONT_XTINY, "+ TAGS", MUTED);
     }
 
     function onShow() as Void { armGuard(); }
 }
 
 class RirDelegate extends FlowDelegate {
-    var s; var e; var w; var r;
+    var s; var e; var w; var r; var v;
 
-    function initialize(sess, ex, weight, reps) {
+    function initialize(sess, ex, weight, reps, view) {
         FlowDelegate.initialize();
-        s = sess; e = ex; w = weight; r = reps;
+        s = sess; e = ex; w = weight; r = reps; v = view;
     }
 
     function onTap(evt as WatchUi.ClickEvent) as Boolean {
@@ -332,18 +349,23 @@ class RirDelegate extends FlowDelegate {
         var sw = System.getDeviceSettings().screenWidth;
         var sh = System.getDeviceSettings().screenHeight;
         if (!tapOk()) { return true; }
-        if (xy[1] > sh * 0.82) { return tags(); }
-        if (xy[1] < sh * 0.29) { return true; }
+        if (xy[1] > sh * 0.87) { return tags(); }
+        if (xy[1] > sh * 0.72) { return logIt(); }
+        if (xy[1] < sh * 0.27) { return true; }
+        // tiles only select
         var col = xy[0] < sw / 2 ? 0 : 1;
-        var row = xy[1] < sh * 0.55 ? 0 : 1;
-        Flow.log(s, e, w, r, row * 2 + col, []);
+        var row = xy[1] < sh * 0.4875 ? 0 : 1;
+        v.pick(row * 2 + col);
         return true;
     }
 
-    // START button: log with the program's target RIR
-    function start() as Boolean {
-        Flow.log(s, e, w, r, e["ri"] as Number, []); return true;
+    function logIt() as Boolean {
+        Flow.log(s, e, w, r, v.sel, []);
+        return true;
     }
+
+    // START button = LOG with whatever is picked (the target unless you changed it)
+    function start() as Boolean { return logIt(); }
     function nextPage() as Boolean { return tags(); }
 
     // BACK goes back to the weight/reps screen so a mistake can still be fixed
@@ -353,7 +375,7 @@ class RirDelegate extends FlowDelegate {
     }
 
     function tags() as Boolean {
-        WatchUi.switchToView(new TagsMenu(), new TagsDelegate(s, e, w, r, e["ri"] as Number), WatchUi.SLIDE_UP);
+        WatchUi.switchToView(new TagsMenu(v.sel), new TagsDelegate(s, e, w, r, v.sel), WatchUi.SLIDE_UP);
         return true;
     }
 }
