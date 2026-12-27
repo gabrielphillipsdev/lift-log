@@ -111,6 +111,12 @@ def migrate(c):
     cols = {r[1] for r in c.execute("PRAGMA table_info(sets)")}
     if "pos" not in cols:
         c.execute("ALTER TABLE sets ADD COLUMN pos INTEGER")  # order within the session (lifts get done out of order)
+    if "rom" not in cols:
+        c.execute("ALTER TABLE sets ADD COLUMN rom INTEGER")  # range of motion, % of the full movement (range-tracked lifts)
+    ecols = {r[1] for r in c.execute("PRAGMA table_info(exercises)")}
+    if "track_range" not in ecols:
+        c.execute("ALTER TABLE exercises ADD COLUMN track_range INTEGER NOT NULL DEFAULT 0")
+        c.execute("UPDATE exercises SET track_range=1 WHERE name LIKE '%Rollout%'")
 
 
 def backup(dest):

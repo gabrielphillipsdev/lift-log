@@ -95,7 +95,7 @@ def get_program(u=Depends(user)):
     return {"exercises": exercises(u["id"], active_only=False), "settings": db.settings(u["id"])}
 
 
-EX_FIELDS = ["id", "name", "split", "slot", "rank", "lo", "hi", "step", "rir", "rest_s", "muscles", "warmup", "intent", "star", "active"]
+EX_FIELDS = ["id", "name", "split", "slot", "rank", "lo", "hi", "step", "rir", "rest_s", "muscles", "warmup", "intent", "star", "active", "track_range"]
 
 
 @app.put("/api/program")
@@ -110,9 +110,9 @@ async def put_program(req: Request, u=Depends(user)):
         rows.append((u["id"], e["id"], e["name"][:80], e["split"], int(e.get("slot", 0)), int(e.get("rank", 0)),
                      int(e.get("lo", 5)), int(e.get("hi", 8)), float(e.get("step", 5)), int(e.get("rir", 1)),
                      int(e.get("rest_s", 120)), str(e.get("muscles", ""))[:200], e.get("warmup", "auto"),
-                     str(e.get("intent", ""))[:200], 1 if e.get("star") else 0, 1 if e.get("active", 1) else 0))
+                     str(e.get("intent", ""))[:200], 1 if e.get("star") else 0, 1 if e.get("active", 1) else 0, 1 if e.get("track_range") else 0))
     db.run("DELETE FROM exercises WHERE user_id=?", (u["id"],))
-    db.many("INSERT INTO exercises(user_id,id,name,split,slot,rank,lo,hi,step,rir,rest_s,muscles,warmup,intent,star,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    db.many("INSERT INTO exercises(user_id,id,name,split,slot,rank,lo,hi,step,rir,rest_s,muscles,warmup,intent,star,active,track_range) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     return {"saved": len(rows)}
 
 
@@ -153,7 +153,7 @@ def duplicates(uid, since=None, dates=None):
         # only the watch + phone case: back-off or redone sets logged on one device are real sets
         if len({r["source"] for r in rows if r["source"] != "seed"}) > 1 and (d, ex) not in ok:
             out.append({"date": d, "ex_id": ex, "name": names.get(ex, ex),
-                        "sets": [{k: r[k] for k in ("id", "weight", "reps", "rir", "source", "end_ts", "tags")} for r in rows]})
+                        "sets": [{k: r[k] for k in ("id", "weight", "reps", "rir", "source", "end_ts", "tags", "rom")} for r in rows]})
     return out
 
 
@@ -175,7 +175,7 @@ def session_summary(uid, sid):
         pr = bool(prev) and e1 > prev
         prs += pr
         rows.append({"ex_id": x["ex_id"], "name": names.get(x["ex_id"], x["ex_id"]), "weight": x["weight"], "reps": x["reps"],
-                     "rir": x["rir"], "e1rm": e1, "pr": pr, "source": x["source"], "tags": x["tags"]})
+                     "rir": x["rir"], "e1rm": e1, "pr": pr, "source": x["source"], "tags": x["tags"], "rom": x["rom"]})
     end = s["end_ts"] or (max((x["end_ts"] or 0) for x in ss) if ss else None)
     rests = [b["start_ts"] - a["end_ts"] for a, b in zip(ss, ss[1:]) if a["end_ts"] and b["start_ts"] and 0 < b["start_ts"] - a["end_ts"] < 1200]
     waits = db.q("SELECT start_ts, end_ts FROM waits WHERE user_id=? AND session_id=? AND kind='machine'", (uid, sid))
@@ -255,12 +255,14 @@ async def sync(req: Request, u=Depends(user)):
         tags = s.get("tags", "")
         if isinstance(tags, list):
             tags = "|".join(tags)
-        db.run("""INSERT INTO sets(id,user_id,session_id,ex_id,date,start_ts,end_ts,weight,reps,rir,hr_start,tags,note,source,pos)
-                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        db.run("""INSERT INTO sets(id,user_id,session_id,ex_id,date,start_ts,end_ts,weight,reps,rir,hr_start,tags,note,source,pos,rom)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                   ON CONFLICT(id) DO UPDATE SET weight=excluded.weight, reps=excluded.reps, rir=excluded.rir, tags=excluded.tags,
+                  rom=COALESCE(excluded.rom, rom),
                   note=excluded.note, ex_id=excluded.ex_id""",
                (s["id"], uid, s.get("session_id"), s["ex_id"], d, s.get("start_ts"), s.get("end_ts"), float(s["weight"]),
-                int(s["reps"]), s.get("rir"), s.get("hr_start"), tags, s.get("note", ""), s.get("source", "watch"), s.get("pos")))
+                int(s["reps"]), s.get("rir"), s.get("hr_start"), tags, s.get("note", ""), s.get("source", "watch"), s.get("pos"),
+                int(s["rom"]) if s.get("rom") is not None else None))
         n["sets"] += 1
         dates.add(d)
     for w in b.get("waits", []):
@@ -371,7 +373,17 @@ def bootstrap(u=Depends(user)):
         last = perfs[0] if perfs else None
         t = logic.target(e, last)
         best = max((logic.e1rm(s["weight"], s["reps"], s["rir"]) for s in sets), default=0)
+        rg = bool(dict(e).get("track_range"))
+        lr = None
+        if rg:
+            withr = [s for s in sets if dict(s).get("rom") is not None]
+            lr = withr[-1]["rom"] if withr else None
+            if last and lr is not None:
+                t = dict(t)
+                t["text"] = (f"{e['hi']} hit · go {min(lr + 10, 100)}%" if last["reps"] >= e["hi"] and lr < 100
+                             else f"{min(last['reps'] + 1, e['hi'])}+ reps @ {lr}%")
         exs.append({
+            "rg": rg, "lr": lr,
             "i": e["id"], "n": e["name"], "sp": e["split"], "sl": e["slot"], "rk": e["rank"],
             "lo": e["lo"], "hi": e["hi"], "st": e["step"], "ri": e["rir"], "rs": e["rest_s"],
             "m": logic.muscles(e), "wu": e["warmup"], "it": e["intent"], "fs": e["star"],
@@ -666,7 +678,7 @@ def dashboard(days: int = 120, u=Depends(user)):
         "tags": {"counts": tag_counts.most_common(), "by_ex": {t: c.most_common(5) for t, c in tag_ex.items()}},
         "calendar": {"lift": lift_dates, "cardio": sorted({c["date"] for c in cardio})},
         "live_watch": live_watch(uid),
-        "today_sets": [{k: s[k] for k in ("id", "ex_id", "weight", "reps", "rir", "source", "end_ts", "session_id")}
+        "today_sets": [{k: s[k] for k in ("id", "ex_id", "weight", "reps", "rir", "source", "end_ts", "session_id", "rom")}
                        for s in sorted((s for s in sets if s["date"] == tdy), key=lambda x: x["end_ts"] or 0)],
         "dups": duplicates(uid, since=(td - timedelta(days=30)).isoformat()),
     }
