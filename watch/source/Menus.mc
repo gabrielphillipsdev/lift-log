@@ -667,7 +667,7 @@ module Flow {
     // after DONE: "75 x 7 as planned?" -> RIR tile logs it. CHANGE opens the steppers.
     function enterWeight(s, e as Dictionary) as Void {
         var w = e["tw"] != null ? e["tw"].toFloat() : 0.0;
-        if (w <= 0) { stepWeight(s, e); return; }
+        if (w <= 0 && e["rg"] != true) { stepWeight(s, e); return; }
         var r = plannedReps(e);
         WatchUi.switchToView(new PlanView(e, w, r), new PlanDelegate(s, e, w, r), WatchUi.SLIDE_LEFT);
     }
@@ -700,9 +700,33 @@ module Flow {
     }
 
     function log(s, e as Dictionary, w, r, rir, tags as Array) as Void {
+        if (e["rg"] == true) { showRange(s, e, w, r, rir, tags); return; }
+        commit(s, e, w, r, rir, tags, null);
+    }
+
+    // range picker: 10% steps, starts on last time's range (+10 if you hit the top of the rep range there)
+    function showRange(s, e as Dictionary, w, r, rir, tags as Array) as Void {
+        var lr = e["lr"];
+        var start = lr == null ? 50 : lr as Number;
+        var hint = lr == null ? "% of full range" : "last " + start.format("%d") + "%";
+        var l = e["l"];
+        if (lr != null && l != null && ((l as Array)[1] as Number) >= (e["hi"] as Number) && start < 100) {
+            start = start + 10;
+            if (start > 100) { start = 100; }
+            hint = "hit " + (e["hi"] as Number).format("%d") + " last · +10%";
+        }
+        var v = new StepperView("Range %", start.toFloat(), 10.0, 0.0, 100.0, 0);
+        v.hint = hint;
+        var step = new RangeStep(s, e, w, r, rir, tags);
+        var d = new StepperDelegate(step.method(:done));
+        d.backCb = step.method(:back);
+        WatchUi.switchToView(v, d, WatchUi.SLIDE_LEFT);
+    }
+
+    function commit(s, e as Dictionary, w, r, rir, tags as Array, rom) as Void {
         var pr = false;
         try {
-            pr = s.logSet(e, w, r, rir, tags);
+            pr = s.logSet(e, w, r, rir, tags, rom);
         } catch (ex) {
             Report.error("logSet " + (e["i"] as String), ex);
         }
@@ -747,5 +771,22 @@ class EntryStep {
         } else {
             showRir(s, e, w, v.toNumber(), null, WatchUi.SLIDE_LEFT);
         }
+    }
+}
+
+// range screen: OK logs the set with that range, BACK returns to RIR with the same pick
+class RangeStep {
+    var s; var e; var w; var r; var rir; var tags;
+
+    function initialize(sess, ex, weight, reps, rr, tg) {
+        s = sess; e = ex; w = weight; r = reps; rir = rr; tags = tg;
+    }
+
+    function done(v as Float) as Void {
+        Flow.commit(s, e, w, r, rir, tags, v.toNumber());
+    }
+
+    function back() as Void {
+        showRir(s, e, w, r, rir, WatchUi.SLIDE_RIGHT);
     }
 }

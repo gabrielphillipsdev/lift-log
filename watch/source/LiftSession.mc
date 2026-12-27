@@ -251,17 +251,22 @@ class LiftSession {
         save();
     }
 
-    function logSet(e as Dictionary, w as Float, r as Number, rir as Number, tags as Array) as Boolean {
+    function logSet(e as Dictionary, w as Float, r as Number, rir as Number, tags as Array, rom) as Boolean {
         var end = Store.now();
         var st = inSet ? setStartTs : end - (e["ds"] as Number);
         var sid = Store.newId();
-        Store.enqueue("sets", {
+        var setRec = {
             "id" => sid, "session_id" => id, "ex_id" => e["i"], "start_ts" => st, "end_ts" => end,
             "weight" => w, "reps" => r, "rir" => rir, "hr_start" => setHr, "tags" => tags, "source" => "watch",
             "pos" => done.size() + 1
-        });
-        lastSet = {"id" => sid, "ex" => e["i"], "label" => (e["n"] as String) + " " + fmtW(w) + "x" + r.format("%d")};
-        done[e["i"]] = [w, r, rir];
+        };
+        // range-tracked lifts (ab wheel etc.) send how far you went, as % of the full movement
+        if (rom != null) { setRec["rom"] = rom; }
+        Store.enqueue("sets", setRec);
+        var lbl = (e["n"] as String) + " " + fmtW(w) + "x" + r.format("%d");
+        if (rom != null) { lbl = lbl + " @" + (rom as Number).format("%d") + "%"; }
+        lastSet = {"id" => sid, "ex" => e["i"], "label" => lbl};
+        done[e["i"]] = rom == null ? [w, r, rir] : [w, r, rir, rom];
         var m = e["m"] as Array;
         for (var i = 0; i < m.size(); i++) { trained[m[i]] = true; }
         lastLogTs = end;

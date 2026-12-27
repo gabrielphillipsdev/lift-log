@@ -413,6 +413,7 @@ class GoView extends WatchUi.View {
             var tt = e["tt"] as String;
             text(dc, w / 2, h * 0.33, fit(dc, tt, [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL], w * 0.78), tt, ACCENT);
             var last = e["l"] == null ? "first time" : "last " + fmtW((e["l"] as Array)[0]) + " x " + ((e["l"] as Array)[1] as Number).format("%d");
+            if (e["l"] != null && e["lr"] != null) { last = last + " @" + (e["lr"] as Number).format("%d") + "%"; }
             text(dc, w / 2, h * 0.42, Graphics.FONT_XTINY, last, MUTED);
         }
 
