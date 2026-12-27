@@ -1,6 +1,7 @@
 """Lift Log API: single source of truth for the watch app, the PWA and the import jobs."""
 import csv
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -35,8 +36,30 @@ def user(authorization: str = Header(default="")):
         raise HTTPException(401, "missing token")
     u = db.one("SELECT id, name FROM users WHERE token_hash=?", (hash_token(tok),))
     if not u:
+        if read_only_user(tok):
+            raise HTTPException(403, "this key can only read")
         raise HTTPException(401, "bad token")
     return u
+
+
+def read_only_user(tok):
+    """The user whose read-only key this is, or None. No key stored: nobody."""
+    if not tok:
+        return None
+    h, found = hash_token(tok), None
+    for u in db.q("SELECT id, name, ro_token_hash FROM users WHERE ro_token_hash IS NOT NULL AND ro_token_hash<>''"):
+        if hmac.compare_digest(h, u["ro_token_hash"]):
+            found = {"id": u["id"], "name": u["name"]}
+    return found
+
+
+def reader(req: Request, authorization: str = Header(default="")):
+    """For the few routes the read-only key may ask. Every other route uses user(), which refuses that key."""
+    if req.method == "GET":
+        u = read_only_user(authorization.removeprefix("Bearer ").strip())
+        if u:
+            return u
+    return user(authorization)
 
 
 def today():
@@ -91,7 +114,7 @@ def me(u=Depends(user)):
 
 
 @app.get("/api/program")
-def get_program(u=Depends(user)):
+def get_program(u=Depends(reader)):
     return {"exercises": exercises(u["id"], active_only=False), "settings": db.settings(u["id"])}
 
 
@@ -168,11 +191,11 @@ def session_summary(uid, sid):
                  ORDER BY COALESCE(start_ts, end_ts)""", (uid, sid, day_of(s["start_ts"]), s["start_ts"] - 600, hi))
     rows, prs = [], 0
     for x in ss:
-        prev = db.one("""SELECT MAX(weight*(1+(reps+COALESCE(rir,0))/30.0)) AS b FROM sets
+        prev = logic.best_raw(db.q("""SELECT weight, reps, rir FROM sets
                          WHERE user_id=? AND ex_id=? AND id<>? AND (date<? OR (date=? AND COALESCE(end_ts,0)<COALESCE(?,0)))""",
-                      (uid, x["ex_id"], x["id"], x["date"], x["date"], x["end_ts"]))["b"]
+                      (uid, x["ex_id"], x["id"], x["date"], x["date"], x["end_ts"])))
         e1 = logic.e1rm(x["weight"], x["reps"], x["rir"])
-        pr = bool(prev) and e1 > prev
+        pr = logic.beats(logic.raw_e1rm(x["weight"], x["reps"], x["rir"]), prev)
         prs += pr
         rows.append({"ex_id": x["ex_id"], "name": names.get(x["ex_id"], x["ex_id"]), "weight": x["weight"], "reps": x["reps"],
                      "rir": x["rir"], "e1rm": e1, "pr": pr, "source": x["source"], "tags": x["tags"]})
@@ -359,7 +382,7 @@ def get_session(sid: str, u=Depends(user)):
 
 # ---------------------------------------------------------------- watch bootstrap
 @app.get("/api/watch/bootstrap")
-def bootstrap(u=Depends(user)):
+def bootstrap(u=Depends(reader)):
     """Compact program + targets for the watch. Short keys keep the payload small for Connect IQ."""
     uid = u["id"]
     st = db.settings(uid)
@@ -370,7 +393,9 @@ def bootstrap(u=Depends(user)):
         perfs = logic.performances(sets)
         last = perfs[0] if perfs else None
         t = logic.target(e, last)
-        best = max((logic.e1rm(s["weight"], s["reps"], s["rir"]) for s in sets), default=0)
+        # the watch says "PR" for anything above "b", so it gets the exact best plus a hair: a tie stays below it
+        best = logic.best_raw(sets)
+        best = round(best + logic.HAIR, 4) if best else 0
         exs.append({
             "i": e["id"], "n": e["name"], "sp": e["split"], "sl": e["slot"], "rk": e["rank"],
             "lo": e["lo"], "hi": e["hi"], "st": e["step"], "ri": e["rir"], "rs": e["rest_s"],
@@ -472,7 +497,7 @@ def get_errors(limit: int = 50, u=Depends(user)):
 
 # ---------------------------------------------------------------- history + export
 @app.get("/api/sets")
-def get_sets(since: str = "", u=Depends(user)):
+def get_sets(since: str = "", u=Depends(reader)):
     args = [u["id"]]
     sql = "SELECT * FROM sets WHERE user_id=?"
     if since:
@@ -517,6 +542,7 @@ def dashboard(days: int = 120, u=Depends(user)):
             "last": last and {k: last[k] for k in ("date", "weight", "reps", "rir")},
             "target": logic.target(e, last), "stalled": logic.stalled(perfs),
             "best": max((logic.e1rm(s["weight"], s["reps"], s["rir"]) for s in ss), default=0),
+            "best_raw": logic.best_raw(ss),
             "series": [[p["date"], logic.e1rm(p["weight"], p["reps"], p["rir"]), p["weight"], p["reps"], p["rir"]] for p in reversed(perfs)],
         })
 
