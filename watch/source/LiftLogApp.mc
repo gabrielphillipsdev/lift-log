@@ -16,11 +16,9 @@ class LiftLogApp extends Application.AppBase {
         AppBase.initialize();
     }
 
+    // onStart also runs for the glance, where only (:glance) code is loaded -- calling Net there
+    // crashes. The full-app startup lives in getInitialView, which the glance never calls.
     function onStart(state as Dictionary?) as Void {
-        if (Toybox has :Sensor) { Sensor.setEnabledSensors([Sensor.SENSOR_HEARTRATE]); }
-        timer = new Timer.Timer();
-        timer.start(method(:tick), 1000, true);
-        Net.sync();
     }
 
     function onStop(state as Dictionary?) as Void {
@@ -44,6 +42,10 @@ class LiftLogApp extends Application.AppBase {
     }
 
     function getInitialView() {
+        if (Toybox has :Sensor) { Sensor.setEnabledSensors([Sensor.SENSOR_HEARTRATE]); }
+        timer = new Timer.Timer();
+        timer.start(method(:tick), 1000, true);
+        Net.sync();
         return [new MainMenu(), new MainDelegate()];
     }
 

@@ -360,7 +360,8 @@ class LiftSession {
         if (!idleBuzzed && wait == null && restElapsed() >= idle && Store.now() >= snoozeUntil) {
             idleBuzzed = true;
             buzz(2);
-            WatchUi.pushView(new WaitMenu(self), new WaitDelegate(self), WatchUi.SLIDE_UP);
+            var wv = new WaitView();
+            WatchUi.pushView(wv, new WaitDelegate(self, wv), WatchUi.SLIDE_UP);
         }
     }
 

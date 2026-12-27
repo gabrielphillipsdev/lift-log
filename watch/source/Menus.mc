@@ -134,13 +134,29 @@ class MainDelegate extends WatchUi.Menu2InputDelegate {
             Net.sync();
             return;
         }
+        // A lift is already recording (backed out of the list between sets): any lift row just
+        // goes back to it -- creating a second recording session crashes the app.
+        if (gSession != null && (id == :upper || id == :lower || id == :restore || id == :resume)) {
+            openDay();
+            return;
+        }
+        if (gSession != null && id == :cardio) {
+            WatchUi.showToast("Finish the lift first", null);
+            return;
+        }
+        if (gCardio != null && (id == :upper || id == :lower || id == :restore)) {
+            WatchUi.showToast("Finish cardio first", null);
+            return;
+        }
         if (id == :upper || id == :lower) {
             gSession = new LiftSession(id == :upper ? "upper" : "lower", null);
             openDay();
         } else if (id == :resume) {
             openDay();
         } else if (id == :restore) {
-            var saved = Store.get("sess") as Dictionary;
+            // the row can be stale (session already finished): nothing to resume then
+            var saved = Store.get("sess") as Dictionary?;
+            if (saved == null) { WatchUi.showToast("Session already finished", null); return; }
             gSession = new LiftSession(saved["split"], saved);
             openDay();
         } else if (id == :cardio) {
@@ -448,34 +464,92 @@ class SwapDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
-// ==================================================================== 5-minute prompt
-class WaitMenu extends WatchUi.Menu2 {
-    function initialize(s) {
-        Menu2.initialize({:title => "No set in 5 min"});
-        addItem(new WatchUi.MenuItem("Waiting on machine", "tracks gym busyness", :machine, {}));
-        addItem(new WatchUi.MenuItem("Swap exercise", "don't wait", :swap, {}));
-        addItem(new WatchUi.MenuItem("Still resting", "ask again in 5", :rest, {}));
-        addItem(new WatchUi.MenuItem("Other", "water, bathroom, chat", :other, {}));
+// ==================================================================== 5-minute prompt: pick a row, then OK
+// This screen pops up on its own (with a buzz), often while you're mid-adjustment, so a tap only
+// highlights a row and nothing happens until OK. It also ignores taps for its first second.
+class WaitView extends WatchUi.View {
+    var sel = -1;
+    const LABELS = ["Waiting on machine", "Swap exercise", "Still resting", "Other"];
+
+    function initialize() { View.initialize(); }
+
+    function onShow() as Void { gGuardUntil = System.getTimer() + 1000; }
+
+    function pick(i as Number) as Void {
+        if (i < 0) { i = 0; }
+        if (i > 3) { i = 3; }
+        sel = i;
+        WatchUi.requestUpdate();
+    }
+
+    function rowY(i as Number) { return 0.275 + i * 0.13; }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        clear(dc);
+        var w = dc.getWidth(), h = dc.getHeight();
+        text(dc, w / 2, h * 0.13, Graphics.FONT_SMALL, "No set in 5 min", ACCENT);
+        var rw = w * 0.74, rh = h * 0.11;
+        for (var i = 0; i < 4; i++) {
+            var cy = h * rowY(i);
+            var on = i == sel;
+            dc.setColor(on ? ACCENT : CARD, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(w / 2 - rw / 2, cy - rh / 2, rw, rh, rh / 2);
+            var lab = LABELS[i] as String;
+            text(dc, w / 2, cy, fit(dc, lab, [Graphics.FONT_TINY, Graphics.FONT_XTINY], rw * 0.9), lab, on ? INK : TXT);
+        }
+        if (sel < 0) {
+            pill(dc, w / 2, h * 0.84, w * 0.40, h * 0.12, TRACK, "pick one", MUTED, Graphics.FONT_TINY);
+        } else {
+            pill(dc, w / 2, h * 0.84, w * 0.40, h * 0.12, ACCENT, "OK", INK, Graphics.FONT_MEDIUM);
+        }
     }
 }
 
-class WaitDelegate extends WatchUi.Menu2InputDelegate {
-    var s;
+class WaitDelegate extends FlowDelegate {
+    var s; var v;
 
-    function initialize(sess) {
-        Menu2InputDelegate.initialize();
-        s = sess;
+    function initialize(sess, view) {
+        FlowDelegate.initialize();
+        s = sess; v = view;
     }
 
-    function onSelect(item as WatchUi.MenuItem) as Void {
-        var id = item.getId();
-        if (id == :machine) {
+    function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        if (!tapOk()) { return true; }
+        var xy = evt.getCoordinates();
+        var h = System.getDeviceSettings().screenHeight;
+        var y = xy[1].toFloat() / h;
+        if (y > 0.77) { return start(); }
+        for (var i = 0; i < 4; i++) {
+            if ((y - v.rowY(i)).abs() < 0.062) { v.pick(i); break; }
+        }
+        return true;
+    }
+
+    // swipe / buttons move the highlight; START confirms
+    function nextPage() as Boolean { v.pick(v.sel + 1); return true; }
+    function previousPage() as Boolean { v.pick(v.sel < 0 ? 0 : v.sel - 1); return true; }
+
+    function start() as Boolean {
+        if (v.sel < 0) { return true; }
+        choose(v.sel);
+        return true;
+    }
+
+    // BACK = still resting
+    function back() as Boolean {
+        s.snooze();
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        return true;
+    }
+
+    function choose(i as Number) as Void {
+        if (i == 0) {
             s.startWait("machine");
             WatchUi.popView(WatchUi.SLIDE_DOWN);
-        } else if (id == :other) {
+        } else if (i == 3) {
             s.startWait("other");
             WatchUi.popView(WatchUi.SLIDE_DOWN);
-        } else if (id == :rest) {
+        } else if (i == 2) {
             s.snooze();
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else {
@@ -483,27 +557,22 @@ class WaitDelegate extends WatchUi.Menu2InputDelegate {
             var target = s.selected != null ? s.ex(s.selected) : null;
             if (target == null) {
                 var ss = s.slots();
-                for (var i = 0; i < ss.size(); i++) {
-                    if (!s.slotDone(ss[i])) { target = s.pick(ss[i]); break; }
+                for (var k = 0; k < ss.size(); k++) {
+                    if (!s.slotDone(ss[k])) { target = s.pick(ss[k]); break; }
                 }
             }
             if (target == null) { WatchUi.popView(WatchUi.SLIDE_DOWN); return; }
-            var v = Flow.variantsOf(s, target);
-            WatchUi.switchToView(new SwapMenu(v), new SwapDelegate(s, v), WatchUi.SLIDE_LEFT);
+            var vs = Flow.variantsOf(s, target);
+            WatchUi.switchToView(new SwapMenu(vs), new SwapDelegate(s, vs), WatchUi.SLIDE_LEFT);
         }
-    }
-
-    function onBack() as Void {
-        s.snooze();
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
     }
 }
 
 // ==================================================================== tags + log
 class TagsMenu extends WatchUi.Menu2 {
-    function initialize() {
+    function initialize(rir) {
         Menu2.initialize({:title => "Tags"});
-        addItem(new WatchUi.MenuItem("Log set", "with the tags below", :log, {}));
+        addItem(new WatchUi.MenuItem("Log set", "RIR " + (rir >= 3 ? "3+" : rir.format("%d")) + " + tags below", :log, {}));
         var tags = Store.setting("tg", []) as Array;
         for (var i = 0; i < tags.size(); i++) {
             addItem(new WatchUi.ToggleMenuItem(tags[i] as String, null, i, false, {}));
@@ -532,8 +601,9 @@ class TagsDelegate extends WatchUi.Menu2InputDelegate {
         }
     }
 
+    // BACK returns to the RIR screen with the same pick (it used to drop out of the set)
     function onBack() as Void {
-        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        showRir(s, e, w, r, rir, WatchUi.SLIDE_DOWN);
     }
 }
 
@@ -604,10 +674,29 @@ module Flow {
 
     function stepWeight(s, e as Dictionary) as Void {
         var w = e["tw"] != null ? e["tw"].toFloat() : 0.0;
-        var step = (e["st"] as Float).toFloat();
+        var step = e["st"] == null ? 5.0 : (e["st"] as Float).toFloat();
         var v = new StepperView("Weight", w, step > 0 ? step : 1.0, 0.0, 2000.0, (step * 10).toNumber() % 10 == 0 ? 0 : 1);
         v.hint = e["n"] as String;
         WatchUi.switchToView(v, new StepperDelegate(new EntryStep(s, e, 0, null, null).method(:done)), WatchUi.SLIDE_LEFT);
+    }
+
+    // edit just one number from the plan screen, then land back on it
+    function editWeight(s, e as Dictionary, w, r) as Void {
+        var step = e["st"] == null ? 5.0 : (e["st"] as Float).toFloat();
+        if (step <= 0) { step = 1.0; }
+        var v = new StepperView("Weight", (w == null ? 0.0 : w).toFloat(), step, 0.0, 2000.0, (step * 10).toNumber() % 10 == 0 ? 0 : 1);
+        v.hint = e["n"] as String;
+        var d = new StepperDelegate(new PlanEdit(s, e, w, r, 0).method(:done));
+        d.backCb = new PlanEdit(s, e, w, r, 0).method(:back);
+        WatchUi.switchToView(v, d, WatchUi.SLIDE_LEFT);
+    }
+
+    function editReps(s, e as Dictionary, w, r) as Void {
+        var v = new StepperView("Reps", r.toFloat(), 1.0, 0.0, 100.0, 0);
+        v.hint = "range " + e["lo"].format("%d") + "-" + e["hi"].format("%d");
+        var d = new StepperDelegate(new PlanEdit(s, e, w, r, 1).method(:done));
+        d.backCb = new PlanEdit(s, e, w, r, 1).method(:back);
+        WatchUi.switchToView(v, d, WatchUi.SLIDE_LEFT);
     }
 
     function log(s, e as Dictionary, w, r, rir, tags as Array) as Void {
@@ -620,6 +709,24 @@ module Flow {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         WatchUi.showToast(pr ? "PR!" : "Logged", null);
         Net.sync();
+    }
+}
+
+// one-number edit from the plan screen: OK keeps the new value, BACK keeps the old one
+class PlanEdit {
+    var s; var e; var w; var r; var which;
+
+    function initialize(sess, ex, weight, reps, wh) {
+        s = sess; e = ex; w = weight; r = reps; which = wh;
+    }
+
+    function done(v as Float) as Void {
+        if (which == 0) { w = v; } else { r = v.toNumber(); }
+        back();
+    }
+
+    function back() as Void {
+        WatchUi.switchToView(new PlanView(e, w, r), new PlanDelegate(s, e, w, r), WatchUi.SLIDE_RIGHT);
     }
 }
 
@@ -638,7 +745,7 @@ class EntryStep {
             rv.hint = fmtW(v) + "  ·  range " + e["lo"].format("%d") + "-" + e["hi"].format("%d");
             WatchUi.switchToView(rv, new StepperDelegate(new EntryStep(s, e, 1, v, null).method(:done)), WatchUi.SLIDE_LEFT);
         } else {
-            WatchUi.switchToView(new RirView(e, w, v.toNumber()), new RirDelegate(s, e, w, v.toNumber()), WatchUi.SLIDE_LEFT);
+            showRir(s, e, w, v.toNumber(), null, WatchUi.SLIDE_LEFT);
         }
     }
 }

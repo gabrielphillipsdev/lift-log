@@ -77,10 +77,60 @@ function circleBtn(dc as Graphics.Dc, cx, cy, r, label as String) as Void {
     text(dc, cx, cy - 2, Graphics.FONT_LARGE, label, ACCENT);
 }
 
+// Tap guard: every flow screen puts its main button in about the same spot, so one stray tap
+// (or a sleeve/bar brushing the screen) used to chain GO -> DONE -> YES -> RIR and log a set.
+// Each screen arms the guard when it appears; taps inside the window are ignored.
+// Physical buttons are never guarded.
+var gGuardUntil = 0;
+
+function armGuard() as Void {
+    gGuardUntil = System.getTimer() + 700;
+}
+
+function tapOk() as Boolean {
+    return System.getTimer() >= gGuardUntil;
+}
+
 function hrLine(hr, target) as String {
     var s = "HR " + (hr == null ? "--" : hr.format("%d"));
     if (target != null) { s += "  /  " + target.format("%d"); }
     return s;
+}
+
+// ==================================================================== input
+// The Vivoactive 5 turns every screen tap into a SELECT behavior with no position, so with a
+// BehaviorDelegate a tap anywhere acted like the START button. The flow screens use a plain
+// InputDelegate instead: taps arrive with real coordinates (onTap), START/BACK come in as keys,
+// swipes as swipes.
+class FlowDelegate extends WatchUi.InputDelegate {
+    function initialize() { InputDelegate.initialize(); }
+
+    function onKey(evt as WatchUi.KeyEvent) as Boolean {
+        var k = evt.getKey();
+        if (k == WatchUi.KEY_ENTER) { return start(); }
+        if (k == WatchUi.KEY_ESC) {
+            if (!back()) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
+            return true;
+        }
+        return false;
+    }
+
+    function onSwipe(evt as WatchUi.SwipeEvent) as Boolean {
+        var d = evt.getDirection();
+        if (d == WatchUi.SWIPE_UP) { return nextPage(); }
+        if (d == WatchUi.SWIPE_DOWN) { return previousPage(); }
+        if (d == WatchUi.SWIPE_RIGHT) {
+            if (!back()) { WatchUi.popView(WatchUi.SLIDE_RIGHT); }
+            return true;
+        }
+        return true;
+    }
+
+    // overridden per screen
+    function start() as Boolean { return true; }
+    function back() as Boolean { return false; }      // false = just leave this screen
+    function nextPage() as Boolean { return true; }
+    function previousPage() as Boolean { return true; }
 }
 
 // ==================================================================== number stepper: tap left = minus, right = plus, middle or bottom = OK
@@ -91,6 +141,8 @@ class StepperView extends WatchUi.View {
         View.initialize();
         title = t; value = v; step = st; minV = mn; maxV = mx; dec = decimals;
     }
+
+    function onShow() as Void { armGuard(); }
 
     function shown() as String {
         return dec == 0 ? value.toNumber().format("%d") : value.format("%." + dec.format("%d") + "f");
@@ -109,18 +161,26 @@ class StepperView extends WatchUi.View {
         text(dc, w / 2, h * 0.17, fit(dc, title, [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY], w * 0.62), title, ACCENT);
         if (hint != null) { text(dc, w / 2, h * 0.27, Graphics.FONT_XTINY, hint as String, MUTED); }
         text(dc, w / 2, h * 0.47, Graphics.FONT_NUMBER_HOT, shown(), TXT);
+        text(dc, w / 2, h * 0.62, Graphics.FONT_XTINY, "tap - / + or swipe", MUTED);
         circleBtn(dc, w * 0.14, h * 0.47, h * 0.085, "-");
         circleBtn(dc, w * 0.86, h * 0.47, h * 0.085, "+");
         pill(dc, w / 2, h * 0.79, w * 0.42, h * 0.15, ACCENT, "OK", INK, Graphics.FONT_MEDIUM);
     }
 }
 
-class StepperDelegate extends WatchUi.BehaviorDelegate {
+class StepperDelegate extends FlowDelegate {
     var cb;
+    var backCb = null;   // optional: BACK returns to the previous screen instead of dropping the set
 
     function initialize(callback) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         cb = callback;
+    }
+
+    function back() as Boolean {
+        if (backCb == null) { return false; }
+        backCb.invoke();
+        return true;
     }
 
     function view() as StepperView {
@@ -131,20 +191,22 @@ class StepperDelegate extends WatchUi.BehaviorDelegate {
         var xy = evt.getCoordinates();
         var w = System.getDeviceSettings().screenWidth;
         var h = System.getDeviceSettings().screenHeight;
-        if (xy[1] > h * 0.68) { cb.invoke(view().value); }
-        else if (xy[0] < w / 3) { view().bump(-1); }
-        else if (xy[0] > w * 2 / 3) { view().bump(1); }
-        else { cb.invoke(view().value); }
+        if (!tapOk()) { return true; }
+        // only the OK pill confirms; tapping the number itself does nothing
+        if (xy[1] > h * 0.70) { cb.invoke(view().value); }
+        else if (xy[0] < w * 0.3) { view().bump(-1); }
+        else if (xy[0] > w * 0.7) { view().bump(1); }
         return true;
     }
 
-    function onSelect() as Boolean {
+    function start() as Boolean {
         cb.invoke(view().value);
         return true;
     }
 
-    function onNextPage() as Boolean { view().bump(-1); return true; }
-    function onPreviousPage() as Boolean { view().bump(1); return true; }
+    // swipe up = more, swipe down = less
+    function nextPage() as Boolean { view().bump(1); return true; }
+    function previousPage() as Boolean { view().bump(-1); return true; }
 }
 
 // ==================================================================== "75 x 7 as planned?" one tap when you hit the target
@@ -156,103 +218,164 @@ class PlanView extends WatchUi.View {
         e = ex; w = weight; r = reps;
     }
 
+    function onShow() as Void { armGuard(); }
+
+    // weight and reps are two big tappable cards; YES is its own pill at the bottom
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var sw = dc.getWidth(), sh = dc.getHeight();
-        text(dc, sw / 2, sh * 0.2, Graphics.FONT_TINY, "AS PLANNED?", MUTED);
-        text(dc, sw / 2, sh * 0.42, Graphics.FONT_LARGE, fmtW(w) + " x " + r.format("%d"), TXT);
-        pill(dc, sw / 2, sh * 0.62, sw * 0.5, sh * 0.15, ACCENT, "YES", INK, Graphics.FONT_MEDIUM);
-        pill(dc, sw / 2, sh * 0.82, sw * 0.36, sh * 0.11, TRACK, "CHANGE", TXT, Graphics.FONT_TINY);
+        text(dc, sw / 2, sh * 0.16, Graphics.FONT_TINY, "AS PLANNED?", MUTED);
+        var cw = sw * 0.36, ch = sh * 0.3, cy = sh * 0.44;
+        var xs = [sw * 0.3, sw * 0.7];
+        var vals = [fmtW(w), r.format("%d")];
+        var labs = ["LBS", "REPS"];
+        for (var i = 0; i < 2; i++) {
+            dc.setColor(CARD, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(xs[i] - cw / 2, cy - ch / 2, cw, ch, 18);
+            dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(2);
+            dc.drawRoundedRectangle(xs[i] - cw / 2, cy - ch / 2, cw, ch, 18);
+            dc.setPenWidth(1);
+            text(dc, xs[i], cy - ch * 0.08, fit(dc, vals[i], [Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM], cw * 0.9), vals[i], TXT);
+            text(dc, xs[i], cy + ch * 0.32, Graphics.FONT_XTINY, labs[i], MUTED);
+        }
+        text(dc, sw / 2, sh * 0.65, Graphics.FONT_XTINY, "tap a number to change", MUTED);
+        pill(dc, sw / 2, sh * 0.81, sw * 0.46, sh * 0.15, ACCENT, "YES", INK, Graphics.FONT_MEDIUM);
     }
 }
 
-class PlanDelegate extends WatchUi.BehaviorDelegate {
+class PlanDelegate extends FlowDelegate {
     var s; var e; var w; var r;
 
     function initialize(sess, ex, weight, reps) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex; w = weight; r = reps;
     }
 
     function yes() as Boolean {
-        WatchUi.switchToView(new RirView(e, w, r), new RirDelegate(s, e, w, r), WatchUi.SLIDE_LEFT);
-        return true;
-    }
-
-    function change() as Boolean {
-        Flow.stepWeight(s, e);
+        showRir(s, e, w, r, null, WatchUi.SLIDE_LEFT);
         return true;
     }
 
     function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        if (!tapOk()) { return true; }
+        var xy = evt.getCoordinates();
+        var sw = System.getDeviceSettings().screenWidth;
         var sh = System.getDeviceSettings().screenHeight;
-        return evt.getCoordinates()[1] > sh * 0.73 ? change() : yes();
+        if (xy[1] > sh * 0.72) { return yes(); }
+        if (xy[1] > sh * 0.27 && xy[1] < sh * 0.62) {
+            if (xy[0] < sw / 2) { Flow.editWeight(s, e, w, r); } else { Flow.editReps(s, e, w, r); }
+        }
+        return true;
     }
 
-    function onSelect() as Boolean { return yes(); }
-    function onNextPage() as Boolean { return change(); }
+    // START button = YES; swipe up = change the weight
+    function start() as Boolean {
+        return yes();
+    }
+    function nextPage() as Boolean { Flow.editWeight(s, e, w, r); return true; }
+
+    // BACK cancels the set instead of leaving it half-open
+    function back() as Boolean {
+        s.inSet = false;
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        return true;
+    }
 }
 
-// ==================================================================== RIR: four big tiles, a tap logs the set
-class RirView extends WatchUi.View {
-    var e; var w; var r;
+// ==================================================================== RIR: tap a tile to pick, then LOG
+// A tap only highlights; nothing is logged until LOG (or the START button). The program's target
+// RIR starts out picked, so the usual case is still one tap on LOG.
+function showRir(s, e as Dictionary, w, r, sel, transition) as Void {
+    var v = new RirView(e, w, r, sel);
+    WatchUi.switchToView(v, new RirDelegate(s, e, w, r, v), transition);
+}
 
-    function initialize(ex, weight, reps) {
+class RirView extends WatchUi.View {
+    var e; var w; var r; var sel;
+
+    function initialize(ex, weight, reps, picked) {
         View.initialize();
         e = ex; w = weight; r = reps;
+        sel = picked != null ? picked : e["ri"];
+        if (sel == null || sel < 0) { sel = 0; }
+        if (sel > 3) { sel = 3; }
+    }
+
+    function pick(i as Number) as Void {
+        sel = i;
+        WatchUi.requestUpdate();
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         clear(dc);
         var sw = dc.getWidth(), sh = dc.getHeight();
-        text(dc, sw / 2, sh * 0.13, Graphics.FONT_SMALL, "RIR", ACCENT);
-        text(dc, sw / 2, sh * 0.23, Graphics.FONT_XTINY, fmtW(w) + " x " + r.format("%d") + " · tap logs", MUTED);
-        var target = e["ri"] as Number;
         var labels = ["0", "1", "2", "3+"];
-        var tw = sw * 0.29, th = sh * 0.22;
+        text(dc, sw / 2, sh * 0.11, Graphics.FONT_SMALL, "RIR", ACCENT);
+        text(dc, sw / 2, sh * 0.195, Graphics.FONT_XTINY, fmtW(w) + " x " + r.format("%d") + " · pick, then LOG", MUTED);
+        var target = e["ri"];
+        var tw = sw * 0.29, th = sh * 0.19;
         for (var i = 0; i < 4; i++) {
-            var c = [sw / 2 + (i % 2 == 0 ? -1 : 1) * sw * 0.155, sh * (i < 2 ? 0.42 : 0.68)];
-            var on = i == target;
+            var c = [sw / 2 + (i % 2 == 0 ? -1 : 1) * sw * 0.155, sh * (i < 2 ? 0.38 : 0.595)];
+            var on = i == sel;
             dc.setColor(on ? ACCENT : CARD, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(c[0] - tw / 2, c[1] - th / 2, tw, th, 18);
             if (!on) {
-                dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(2);
+                // the plan's target keeps a blue outline so you can see what you were aiming for
+                dc.setColor(i == target ? DIM : TRACK, Graphics.COLOR_TRANSPARENT);
+                dc.setPenWidth(i == target ? 3 : 2);
                 dc.drawRoundedRectangle(c[0] - tw / 2, c[1] - th / 2, tw, th, 18);
                 dc.setPenWidth(1);
             }
             text(dc, c[0], c[1], Graphics.FONT_NUMBER_MILD, labels[i], on ? INK : TXT);
         }
-        text(dc, sw / 2, sh * 0.89, Graphics.FONT_XTINY, "+ TAGS", MUTED);
+        pill(dc, sw / 2, sh * 0.80, sw * 0.46, sh * 0.13, ACCENT, "LOG @ " + labels[sel], INK, Graphics.FONT_SMALL);
+        text(dc, sw / 2, sh * 0.925, Graphics.FONT_XTINY, "+ TAGS", MUTED);
     }
+
+    function onShow() as Void { armGuard(); }
 }
 
-class RirDelegate extends WatchUi.BehaviorDelegate {
-    var s; var e; var w; var r;
+class RirDelegate extends FlowDelegate {
+    var s; var e; var w; var r; var v;
 
-    function initialize(sess, ex, weight, reps) {
-        BehaviorDelegate.initialize();
-        s = sess; e = ex; w = weight; r = reps;
+    function initialize(sess, ex, weight, reps, view) {
+        FlowDelegate.initialize();
+        s = sess; e = ex; w = weight; r = reps; v = view;
     }
 
     function onTap(evt as WatchUi.ClickEvent) as Boolean {
         var xy = evt.getCoordinates();
         var sw = System.getDeviceSettings().screenWidth;
         var sh = System.getDeviceSettings().screenHeight;
-        if (xy[1] > sh * 0.82) { return tags(); }
-        if (xy[1] < sh * 0.29) { return true; }
+        if (!tapOk()) { return true; }
+        if (xy[1] > sh * 0.87) { return tags(); }
+        if (xy[1] > sh * 0.72) { return logIt(); }
+        if (xy[1] < sh * 0.27) { return true; }
+        // tiles only select
         var col = xy[0] < sw / 2 ? 0 : 1;
-        var row = xy[1] < sh * 0.55 ? 0 : 1;
-        Flow.log(s, e, w, r, row * 2 + col, []);
+        var row = xy[1] < sh * 0.4875 ? 0 : 1;
+        v.pick(row * 2 + col);
         return true;
     }
 
-    // START button: log with the program's target RIR
-    function onSelect() as Boolean { Flow.log(s, e, w, r, e["ri"] as Number, []); return true; }
-    function onNextPage() as Boolean { return tags(); }
+    function logIt() as Boolean {
+        Flow.log(s, e, w, r, v.sel, []);
+        return true;
+    }
+
+    // START button = LOG with whatever is picked (the target unless you changed it)
+    function start() as Boolean { return logIt(); }
+    function nextPage() as Boolean { return tags(); }
+
+    // BACK goes back to the weight/reps screen so a mistake can still be fixed
+    function back() as Boolean {
+        WatchUi.switchToView(new PlanView(e, w, r), new PlanDelegate(s, e, w, r), WatchUi.SLIDE_RIGHT);
+        return true;
+    }
 
     function tags() as Boolean {
-        WatchUi.switchToView(new TagsMenu(), new TagsDelegate(s, e, w, r, e["ri"] as Number), WatchUi.SLIDE_UP);
+        WatchUi.switchToView(new TagsMenu(v.sel), new TagsDelegate(s, e, w, r, v.sel), WatchUi.SLIDE_UP);
         return true;
     }
 }
@@ -301,17 +424,20 @@ class GoView extends WatchUi.View {
         text(dc, w / 2, h * 0.725, Graphics.FONT_XTINY, hrLine(hr, ht), hrOk ? TXT : MUTED);
         pill(dc, w / 2, h * 0.855, w * 0.4, h * 0.13, ready ? ACCENT : TRACK, "GO", ready ? INK : TXT, Graphics.FONT_MEDIUM);
     }
+
+    function onShow() as Void { armGuard(); }
 }
 
-class GoDelegate extends WatchUi.BehaviorDelegate {
+class GoDelegate extends FlowDelegate {
     var s; var e; var variants;
 
     function initialize(sess, ex, v) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex; variants = v;
     }
 
     function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        if (!tapOk()) { return true; }
         var h = System.getDeviceSettings().screenHeight;
         if (evt.getCoordinates()[1] < h * 0.27 && variants.size() > 1) {
             WatchUi.switchToView(new SwapMenu(variants), new SwapDelegate(s, variants), WatchUi.SLIDE_LEFT);
@@ -321,14 +447,13 @@ class GoDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    function onSelect() as Boolean { return start(); }
-
     // swipe up: skip today / swap
-    function onNextPage() as Boolean {
+    function nextPage() as Boolean {
         WatchUi.pushView(new OptionsMenu(variants.size() > 1), new OptionsDelegate(s, e, variants), WatchUi.SLIDE_UP);
         return true;
     }
 
+    // START button or the GO pill
     function start() as Boolean {
         s.go(e);
         WatchUi.switchToView(new InSetView(s, e), new InSetDelegate(s, e), WatchUi.SLIDE_UP);
@@ -358,20 +483,30 @@ class InSetView extends WatchUi.View {
         text(dc, w / 2, h * 0.645, Graphics.FONT_TINY, hrLine(s.heartRate(), null), MUTED);
         pill(dc, w / 2, h * 0.815, w * 0.5, h * 0.16, TXT, "DONE", INK, Graphics.FONT_MEDIUM);
     }
+
+    function onShow() as Void { armGuard(); }
 }
 
-class InSetDelegate extends WatchUi.BehaviorDelegate {
+class InSetDelegate extends FlowDelegate {
     var s; var e;
 
     function initialize(sess, ex) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex;
     }
 
-    function onTap(evt as WatchUi.ClickEvent) as Boolean { Flow.enterWeight(s, e); return true; }
-    function onSelect() as Boolean { Flow.enterWeight(s, e); return true; }
+    // only the DONE pill (or START) ends the set -- a bar or sleeve brushing the screen mid-set does nothing
+    function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        if (!tapOk()) { return true; }
+        var h = System.getDeviceSettings().screenHeight;
+        if (evt.getCoordinates()[1] > h * 0.72) { Flow.enterWeight(s, e); }
+        return true;
+    }
+    function start() as Boolean {
+        Flow.enterWeight(s, e); return true;
+    }
 
-    function onBack() as Boolean {
+    function back() as Boolean {
         // cancel the set (e.g. tapped GO by mistake)
         s.inSet = false;
         WatchUi.popView(WatchUi.SLIDE_DOWN);
@@ -410,13 +545,15 @@ class WarmupView extends WatchUi.View {
         text(dc, w / 2, h * 0.64, Graphics.FONT_TINY, "x " + (Store.setting("wr", "3-4") as String) + " reps", MUTED);
         pill(dc, w / 2, h * 0.815, w * 0.5, h * 0.16, ACCENT, "DONE", INK, Graphics.FONT_MEDIUM);
     }
+
+    function onShow() as Void { armGuard(); }
 }
 
-class WarmupDelegate extends WatchUi.BehaviorDelegate {
+class WarmupDelegate extends FlowDelegate {
     var s; var e; var variants;
 
     function initialize(sess, ex, v) {
-        BehaviorDelegate.initialize();
+        FlowDelegate.initialize();
         s = sess; e = ex; variants = v;
     }
 
@@ -426,8 +563,14 @@ class WarmupDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    function onTap(evt as WatchUi.ClickEvent) as Boolean { return finish(); }
-    function onSelect() as Boolean { return finish(); }
+    function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        if (!tapOk()) { return true; }
+        var h = System.getDeviceSettings().screenHeight;
+        return evt.getCoordinates()[1] > h * 0.70 ? finish() : true;
+    }
+    function start() as Boolean {
+        return finish();
+    }
 }
 
 // ==================================================================== after the session
@@ -462,9 +605,11 @@ class SummaryView extends WatchUi.View {
     }
 }
 
-class SummaryDelegate extends WatchUi.BehaviorDelegate {
-    function initialize() { BehaviorDelegate.initialize(); }
-    function onSelect() as Boolean { WatchUi.popView(WatchUi.SLIDE_DOWN); return true; }
+class SummaryDelegate extends FlowDelegate {
+    function initialize() { FlowDelegate.initialize(); }
+    function start() as Boolean {
+        WatchUi.popView(WatchUi.SLIDE_DOWN); return true;
+    }
     function onTap(evt as WatchUi.ClickEvent) as Boolean { WatchUi.popView(WatchUi.SLIDE_DOWN); return true; }
 }
 
@@ -532,15 +677,24 @@ class CardioView extends WatchUi.View {
     }
 }
 
-class CardioDelegate extends WatchUi.BehaviorDelegate {
-    function initialize() { BehaviorDelegate.initialize(); }
+class CardioDelegate extends FlowDelegate {
+    function initialize() { FlowDelegate.initialize(); }
 
-    function onSelect() as Boolean {
+    function confirm() as Boolean {
         WatchUi.pushView(new ConfirmMenu("Finish cardio?", "Finish & save"), new CardioConfirm(), WatchUi.SLIDE_UP);
         return true;
     }
 
-    function onBack() as Boolean { return true; }  // don't lose the recording by accident
+    // START or the FINISH pill; a sweaty wrist brushing the screen does nothing
+    function start() as Boolean {
+        return confirm();
+    }
+    function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        var h = System.getDeviceSettings().screenHeight;
+        return evt.getCoordinates()[1] > h * 0.76 ? confirm() : true;
+    }
+
+    function back() as Boolean { return true; }  // don't lose the recording by accident
 }
 
 class CardioConfirm extends WatchUi.Menu2InputDelegate {
