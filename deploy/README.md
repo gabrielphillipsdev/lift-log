@@ -21,6 +21,20 @@ docker exec liftlog-api python -m app.admin seed-gabe gabe     # Dec 7 program +
 cd /opt/liftlog/src && git pull && docker compose -f deploy/docker-compose.yml up -d --build api
 ```
 
+## Read-only key (for the TV's gym page)
+
+```bash
+bash /opt/liftlog/src/deploy/make-read-key.sh     # as root on prd-dkr01; shows no key
+```
+It may ask `GET /api/sets`, `/api/program` and `/api/watch/bootstrap`; everything else answers 403. A route may be read with it
+only when it says `Depends(reader)`; `Depends(user)` refuses it. No read-only key stored = the feature is off.
+
+## Tests
+
+```bash
+cd api && pip install -r requirements.txt pytest httpx && python -m pytest tests
+```
+
 ## Public address (inf-edge01 Caddy)
 
 ```

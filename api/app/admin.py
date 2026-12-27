@@ -2,11 +2,14 @@
 
   python -m app.admin add-user <name>          create a user, print its token once
   python -m app.admin new-token <name>         replace a user's token, print it once
+  python -m app.admin read-key <name>          take a read-only key from stdin (see deploy/make-read-key.sh); prints no key
+  python -m app.admin read-key-off <name>      take the read-only key away again
   python -m app.admin seed-gabe <name>         load the Dec 7 2026 program + starting sets
   python -m app.admin seed-blank <name>        load the same program with no history
   python -m app.admin backup [dir]             nightly copy of the database, keeps 30 days
   python -m app.admin tri13 <name>             Dec 7: cable lying extension becomes the slot-13 primary
 """
+import re
 import secrets
 import sys
 
@@ -71,6 +74,24 @@ def new_token(name):
     print(f"new token for {name} (old one no longer works):\n{tok}")
 
 
+def set_read_key(name, key):
+    """Only the hash is kept, like the full key's."""
+    key = key.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,200}", key):
+        sys.exit("that is no usable key; nothing was changed")
+    if db.one("SELECT 1 AS x FROM users WHERE token_hash=?", (hash_token(key),)):
+        sys.exit("that is a full key, not a new one; nothing was changed")
+    if db.run("UPDATE users SET ro_token_hash=? WHERE name=?", (hash_token(key), name)).rowcount == 0:
+        sys.exit(f"no user {name}")
+    print(f"read-only key saved for {name}")
+
+
+def read_key_off(name):
+    if db.run("UPDATE users SET ro_token_hash=NULL WHERE name=?", (name,)).rowcount == 0:
+        sys.exit(f"no user {name}")
+    print(f"{name} has no read-only key any more")
+
+
 def seed(name, with_sets):
     u = db.one("SELECT id FROM users WHERE name=?", (name,))
     if not u:
@@ -123,4 +144,5 @@ def tri13(name):
 if __name__ == "__main__":
     cmd, arg = (sys.argv[1:3] + [None, None])[:2]
     {"add-user": add_user, "new-token": new_token,
+     "read-key": lambda n: set_read_key(n, sys.stdin.readline()), "read-key-off": read_key_off,
      "tri13": tri13, "backup": backup, "seed-gabe": lambda n: seed(n, True), "seed-blank": lambda n: seed(n, False)}.get(cmd, lambda n: print(__doc__))(arg)

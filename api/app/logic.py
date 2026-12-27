@@ -3,11 +3,28 @@ import statistics
 from collections import defaultdict
 
 
-def e1rm(weight, reps, rir):
-    """Epley with RIR folded in: reps the set could have done to failure."""
+HAIR = 0.01  # lb. Two equal estimates can differ far behind the decimal point; a real gain is always more than this
+
+
+def raw_e1rm(weight, reps, rir):
+    """Epley with RIR folded in: reps the set could have done to failure. Not rounded: this is what records compare."""
     if not weight or not reps:
         return 0.0
-    return round(weight * (1 + (reps + (rir or 0)) / 30.0), 1)
+    return weight * (1 + (reps + (rir or 0)) / 30.0)
+
+
+def e1rm(weight, reps, rir):
+    """The same, rounded to show."""
+    return round(raw_e1rm(weight, reps, rir), 1)
+
+
+def best_raw(sets):
+    return max((raw_e1rm(s["weight"], s["reps"], s["rir"]) for s in sets), default=0)
+
+
+def beats(raw, best):
+    """A record beats the old best; the same again does not count. A first set has nothing to beat, so it is none either."""
+    return best > 0 and raw > best + HAIR
 
 
 def performances(sets):

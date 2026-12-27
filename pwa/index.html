@@ -202,7 +202,11 @@ function doneToday() {
   (D?.today_sets || []).forEach(x => out[x.ex_id] = x);
   return out;
 }
-function e1rm(w, r, rir) { return +(w * (1 + (r + (rir || 0)) / 30)).toFixed(1); }
+function rawE1rm(w, r, rir) { return w && r ? w * (1 + (r + (rir || 0)) / 30) : 0; }
+function e1rm(w, r, rir) { return +rawE1rm(w, r, rir).toFixed(1); }
+// a record beats the best, the same again does not (an older saved copy has only the rounded best: allow for the rounding)
+function beatsBest(st, w, r, rir) { return rawE1rm(w, r, rir) > (st.best_raw != null ? st.best_raw + .01 : st.best ? st.best + .051 : 0); }
+function recordDay(ex) { return ex.series.find(p => p[1] >= ex.best)?.[0]; }   // the day it was set, not the days it was matched
 
 /* ============================================================ charts */
 function lineChart(series, {h = 140, colors = ["var(--pin)", "var(--steel)", "var(--dust)"], dash = [], yfmt = v => Math.round(v)} = {}) {
@@ -377,7 +381,7 @@ document.querySelectorAll("[data-rom]").forEach(b => b.onclick = () => { draft.r
     enqueue("sets", {id: uid(), session_id: s.id, ex_id: ex.id, start_ts: end - 45, end_ts: end, weight: draft.w, reps: draft.r, rir: draft.rir, tags: draft.tags, rom: romSave(ex.id, draft.rom), source: "pwa", pos: Object.keys(doneToday()).length + 1});
     s.done[ex.id] = true; s.end = end; localStorage.setItem(SESSION_KEY, JSON.stringify(s));
     enqueue("sessions", {id: s.id, kind: "lift", split: s.split, start_ts: s.start, end_ts: end, source: "pwa"});
-    const stx = statById(ex.id); if (stx && e1rm(draft.w, draft.r, draft.rir) > stx.best) toast("PR! e1RM " + e1rm(draft.w, draft.r, draft.rir)); else toast("Logged");
+    const stx = statById(ex.id); if (stx && beatsBest(stx, draft.w, draft.r, draft.rir)) toast("PR! e1RM " + e1rm(draft.w, draft.r, draft.rir)); else toast("Logged");
     startRest(ex); openEx = null; render();
   };
 }
@@ -407,7 +411,7 @@ function renderProgress() {
    <div class="card"><h3>Estimated 1RM</h3>
     <select id="exSel">${exs.map(e => `<option value="${e.id}" ${e.id === progEx ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
     <div style="margin-top:10px">${ex ? lineChart([ex.series.map(p => [p[0], ex.rg ? (p[5] ?? 0) : p[1]])], {yfmt: v => Math.round(v) + (ex.rg ? "%" : "")}) : ""}</div>
-    ${ex ? ex.series.slice(-8).reverse().map(p => `<div class="hist"><span class="d">${sd(p[0])}</span><span>${fmt(p[2])} × ${p[3]} @${p[4] ?? "–"}${p[5] != null ? " · " + p[5] + "%" : ""}</span><span>${p[1]}${p[1] >= ex.best ? ' <span class="pin">PR</span>' : ""}</span></div>`).join("") : ""}
+    ${ex ? ex.series.slice(-8).reverse().map(p => `<div class="hist"><span class="d">${sd(p[0])}</span><span>${fmt(p[2])} × ${p[3]} @${p[4] ?? "–"}${p[5] != null ? " · " + p[5] + "%" : ""}</span><span>${p[1]}${p[0] === recordDay(ex) ? ' <span class="pin">PR</span>' : ""}</span></div>`).join("") : ""}
    </div>
    <div class="card"><h3>Lifts per week · goal ${D.settings.lifts_per_week}</h3>${barChart(D.weekly.map(w => [w.week, w.lifts]), {goal: D.settings.lifts_per_week})}</div>
    <div class="card"><h3>Sessions</h3>${sess.length ? sess.map(s => `<div class="hist"><span class="d">${sd(s.date)} ${esc(s.split || "")}</span><span>${Math.round(s.completion * 100)}% · ${s.minutes ?? "–"}m · rest ${s.avg_rest_s ? mmss(s.avg_rest_s) : "–"}</span><span>${s.kcal ? Math.round(s.kcal) + " cal" : ""}</span></div>`).join("") : `<div class="empty">Sessions logged on the watch show up here.</div>`}</div>

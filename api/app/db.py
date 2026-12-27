@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
   token_hash TEXT NOT NULL UNIQUE,
+  ro_token_hash TEXT,            -- a second key that can only read; NULL = there is none
   settings TEXT NOT NULL DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS exercises(
@@ -117,6 +118,8 @@ def migrate(c):
     if "track_range" not in ecols:
         c.execute("ALTER TABLE exercises ADD COLUMN track_range INTEGER NOT NULL DEFAULT 0")
         c.execute("UPDATE exercises SET track_range=1 WHERE name LIKE '%Rollout%'")
+    if "ro_token_hash" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
+        c.execute("ALTER TABLE users ADD COLUMN ro_token_hash TEXT")
 
 
 def backup(dest):

@@ -6,3 +6,4 @@ watch/developer_key*
 *.prg
 *.der
 *.pem
+.pytest_cache/
