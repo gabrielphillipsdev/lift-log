@@ -339,20 +339,23 @@ function renderLog() {
 function pick(sl) { const k = sl[0].split + sl[0].slot; return sl.find(e => e.id === swapChoice[k]) || sl[0]; }
 function slip(ex, sl, stx, pending) {
   const t = stx.target || {}, last = stx.last;
-  if (draft.ex !== ex.id) draft = {ex: ex.id, w: t.weight ?? last?.weight ?? 0, r: last ? Math.max(t.reps_lo || ex.lo, 1) : ex.lo, rir: ex.rir, tags: [], ignoreStar: false};
+  if (draft.ex !== ex.id) draft = {ex: ex.id, w: t.weight ?? last?.weight ?? 0, r: last ? Math.max(t.reps_lo || ex.lo, 1) : ex.lo, rir: ex.rir, tags: [], ignoreStar: false, rom: ex.track_range ? romLoad(ex.id) : null};
   let h = `<div class="slip">`;
   if (pending && !draft.ignoreStar) h += `<div class="infobox">★ <b>${esc(pending.name)}</b> first? It shares a muscle with this one.<br><button id="goStar" data-ex="${pending.id}">Go to it</button><button id="ignoreStar">Do it anyway</button></div>`;
   if (sl.length > 1) h += `<div class="lbl">Variant</div><select id="swapSel" style="margin:4px 0 10px">${sl.map(e => `<option value="${e.id}" ${e.id === ex.id ? "selected" : ""}>${e.rank + 1}. ${esc(e.name)}</option>`).join("")}</select>${ex.intent ? `<div class="hint" style="margin:-4px 0 10px">${esc(ex.intent)}</div>` : ""}`;
   h += `<div class="steppers">
     <div class="stepper"><span class="lbl">Weight · ±${fmt(ex.step || 1)}</span><div class="sctl"><button data-d="w-">−</button><input id="wIn" inputmode="decimal" value="${fmt(draft.w)}"><button data-d="w+">+</button></div></div>
     <div class="stepper"><span class="lbl">Reps · ${ex.lo}-${ex.hi}</span><div class="sctl"><button data-d="r-">−</button><input id="rIn" inputmode="numeric" value="${draft.r}"><button data-d="r+">+</button></div></div></div>
-    <div class="lbl" style="margin-top:12px">RIR</div><div class="rirbar">${[0, 1, 2, 3].map(v => `<button data-rir="${v}" aria-pressed="${draft.rir === v}">${v}${v === 3 ? "+" : ""}</button>`).join("")}</div>
+    ${ex.track_range ? `<div class="lbl" style="margin-top:12px">Range · % of full</div><div class="rirbar">${[50, 60, 70, 80, 90, 100].map(v => `<button data-rom="${v}" aria-pressed="${draft.rom === v}">${v}</button>`).join("")}</div>` : ""}<div class="lbl" style="margin-top:12px">RIR</div><div class="rirbar">${[0, 1, 2, 3].map(v => `<button data-rir="${v}" aria-pressed="${draft.rir === v}">${v}${v === 3 ? "+" : ""}</button>`).join("")}</div>
     <div class="chips">${D.settings.tags.map(tg => `<button data-tag="${esc(tg)}" aria-pressed="${draft.tags.includes(tg)}">${esc(tg)}</button>`).join("")}</div>
     <div class="slipact"><button class="logbtn" id="logBtn">Log set</button><button class="ghost" id="closeSlip">Close</button></div>
     <div class="hint">${t.ready ? "Top of range hit last time: add " + fmt(ex.step) + "." : esc(t.text || "")}${stx.best ? " · best e1RM " + stx.best : ""}</div></div>`;
   return h;
 }
+function romLoad(id) { try { return +localStorage.getItem("rom_" + id) || 50; } catch (e) { return 50; } }
+function romSave(id, v) { try { if (v != null) localStorage.setItem("rom_" + id, v); } catch (e) {} return v; }
 function bindSlip() {
+document.querySelectorAll("[data-rom]").forEach(b => b.onclick = () => { draft.rom = +b.dataset.rom; document.querySelectorAll("[data-rom]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
   const ex = exById(openEx); if (!ex) return;
   document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
     const k = b.dataset.d; draft.w = +$("#wIn").value || 0; draft.r = +$("#rIn").value || 0;
@@ -371,7 +374,7 @@ function bindSlip() {
     let s = session();
     if (!s) { s = {id: uid(), date: todayStr(), split, start: nowS(), done: {}}; enqueue("sessions", {id: s.id, kind: "lift", split, start_ts: s.start, source: "pwa"}); }
     const end = nowS();
-    enqueue("sets", {id: uid(), session_id: s.id, ex_id: ex.id, start_ts: end - 45, end_ts: end, weight: draft.w, reps: draft.r, rir: draft.rir, tags: draft.tags, source: "pwa", pos: Object.keys(doneToday()).length + 1});
+    enqueue("sets", {id: uid(), session_id: s.id, ex_id: ex.id, start_ts: end - 45, end_ts: end, weight: draft.w, reps: draft.r, rir: draft.rir, tags: draft.tags, rom: romSave(ex.id, draft.rom), source: "pwa", pos: Object.keys(doneToday()).length + 1});
     s.done[ex.id] = true; s.end = end; localStorage.setItem(SESSION_KEY, JSON.stringify(s));
     enqueue("sessions", {id: s.id, kind: "lift", split: s.split, start_ts: s.start, end_ts: end, source: "pwa"});
     const stx = statById(ex.id); if (stx && e1rm(draft.w, draft.r, draft.rir) > stx.best) toast("PR! e1RM " + e1rm(draft.w, draft.r, draft.rir)); else toast("Logged");
@@ -403,8 +406,8 @@ function renderProgress() {
   $("#view").innerHTML = `<div class="pad">
    <div class="card"><h3>Estimated 1RM</h3>
     <select id="exSel">${exs.map(e => `<option value="${e.id}" ${e.id === progEx ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
-    <div style="margin-top:10px">${ex ? lineChart([ex.series.map(p => [p[0], p[1]])], {yfmt: v => Math.round(v)}) : ""}</div>
-    ${ex ? ex.series.slice(-8).reverse().map(p => `<div class="hist"><span class="d">${sd(p[0])}</span><span>${fmt(p[2])} × ${p[3]} @${p[4] ?? "–"}</span><span>${p[1]}${p[1] >= ex.best ? ' <span class="pin">PR</span>' : ""}</span></div>`).join("") : ""}
+    <div style="margin-top:10px">${ex ? lineChart([ex.series.map(p => [p[0], ex.rg ? (p[5] ?? 0) : p[1]])], {yfmt: v => Math.round(v) + (ex.rg ? "%" : "")}) : ""}</div>
+    ${ex ? ex.series.slice(-8).reverse().map(p => `<div class="hist"><span class="d">${sd(p[0])}</span><span>${fmt(p[2])} × ${p[3]} @${p[4] ?? "–"}${p[5] != null ? " · " + p[5] + "%" : ""}</span><span>${p[1]}${p[1] >= ex.best ? ' <span class="pin">PR</span>' : ""}</span></div>`).join("") : ""}
    </div>
    <div class="card"><h3>Lifts per week · goal ${D.settings.lifts_per_week}</h3>${barChart(D.weekly.map(w => [w.week, w.lifts]), {goal: D.settings.lifts_per_week})}</div>
    <div class="card"><h3>Sessions</h3>${sess.length ? sess.map(s => `<div class="hist"><span class="d">${sd(s.date)} ${esc(s.split || "")}</span><span>${Math.round(s.completion * 100)}% · ${s.minutes ?? "–"}m · rest ${s.avg_rest_s ? mmss(s.avg_rest_s) : "–"}</span><span>${s.kcal ? Math.round(s.kcal) + " cal" : ""}</span></div>`).join("") : `<div class="empty">Sessions logged on the watch show up here.</div>`}</div>
@@ -472,7 +475,7 @@ function renderDups() {
   let h = `<div class="pad"><button class="ghost" id="ovBack" style="margin-bottom:12px">‹ Back</button>`;
   if (!all.length) h += `<div class="empty">All fixed. One set per lift per day.</div>`;
   h += all.map((g, gi) => `<div class="card"><h3>${sd(g.date)} · ${esc(g.name)} · logged ${g.sets.length}×</h3>
-    ${g.sets.map(x => `<div class="kv" style="align-items:center"><span><b class="num">${fmt(x.weight)} × ${x.reps}</b> @${x.rir ?? "–"}<span class="srcw">${x.source === "watch" ? "⌚ watch" : x.source === "pwa" ? "phone" : esc(x.source)}</span><br><span class="k" style="font-size:11px">${hhmm(x.end_ts)}${x.tags ? " · " + esc(x.tags.replaceAll("|", ", ")) : ""}</span></span>
+    ${g.sets.map(x => `<div class="kv" style="align-items:center"><span><b class="num">${fmt(x.weight)} × ${x.reps}${x.rom != null ? " · " + x.rom + "%" : ""}</b> @${x.rir ?? "–"}<span class="srcw">${x.source === "watch" ? "⌚ watch" : x.source === "pwa" ? "phone" : esc(x.source)}</span><br><span class="k" style="font-size:11px">${hhmm(x.end_ts)}${x.tags ? " · " + esc(x.tags.replaceAll("|", ", ")) : ""}</span></span>
       <button class="pin" data-keep="${gi}" data-id="${x.id}" style="padding:8px 12px">Keep</button></div>`).join("")}
     <button class="wide" data-both="${gi}">Both were real sets</button></div>`).join("");
   $("#view").innerHTML = h + `</div>`;
@@ -503,7 +506,7 @@ function renderSummary() {
   h += `<div class="stats">${tile("Time", m.minutes != null ? m.minutes + "m" : "—")}${tile("Sets", m.sets.length)}${tile("PRs", m.prs, m.prs ? "nice" : "")}</div>
     <div class="stats">${tile("Calories", m.kcal != null ? Math.round(m.kcal) : "—", "Garmin")}${tile("Avg HR", m.avg_hr != null ? Math.round(m.avg_hr) : "—", m.max_hr ? "max " + Math.round(m.max_hr) : "")}${tile("Avg rest", m.avg_rest_s != null ? mmss(m.avg_rest_s) : "—", m.wait_min ? m.wait_min + "m waiting" : "")}</div>
     <div class="card"><h3>Sets · ${m.volume.toLocaleString()} lb moved</h3>
-    ${m.sets.map(x => `<div class="kv"><span>${x.pr ? '<span class="pin" style="margin-right:6px">🏆 PR</span>' : ""}${esc(x.name)}</span><span><b>${fmt(x.weight)} × ${x.reps}</b> @${x.rir ?? "–"}</span></div>`).join("") || `<div class="empty">No sets</div>`}</div></div>`;
+    ${m.sets.map(x => `<div class="kv"><span>${x.pr ? '<span class="pin" style="margin-right:6px">🏆 PR</span>' : ""}${esc(x.name)}</span><span><b>${fmt(x.weight)} × ${x.reps}${x.rom != null ? " · " + x.rom + "%" : ""}</b> @${x.rir ?? "–"}</span></div>`).join("") || `<div class="empty">No sets</div>`}</div></div>`;
   $("#view").innerHTML = h;
   $("#ovBack").onclick = closeOverlay;
   if ($("#sumFix")) $("#sumFix").onclick = () => openOverlay({kind: "dups", date: m.date});

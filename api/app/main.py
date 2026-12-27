@@ -526,10 +526,11 @@ def dashboard(days: int = 120, u=Depends(user)):
         last = perfs[0] if perfs else None
         per_ex.append({
             "id": e["id"], "name": e["name"], "split": e["split"], "slot": e["slot"], "rank": e["rank"], "star": e["star"],
-            "last": last and {k: last[k] for k in ("date", "weight", "reps", "rir")},
+            "last": last and {k: last[k] for k in ("date", "weight", "reps", "rir", "rom")},
+            "rg": any(dict(s).get("rom") is not None for s in ss),
             "target": logic.target(e, last), "stalled": logic.stalled(perfs),
             "best": max((logic.e1rm(s["weight"], s["reps"], s["rir"]) for s in ss), default=0),
-            "series": [[p["date"], logic.e1rm(p["weight"], p["reps"], p["rir"]), p["weight"], p["reps"], p["rir"]] for p in reversed(perfs)],
+            "series": [[p["date"], logic.e1rm(p["weight"], p["reps"], p["rir"]), p["weight"], p["reps"], p["rir"], dict(p).get("rom")] for p in reversed(perfs)],
         })
 
     # ---- weekly sets per muscle: planned (primary slots x sessions per week) vs done (last 7 days)
